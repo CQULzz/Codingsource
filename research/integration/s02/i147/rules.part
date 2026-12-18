@@ -1,0 +1,226 @@
+from research.strategy.s02.e111.switch import e111_score,e111_decide
+assert Path(sys.modules[e111_score.__module__].__file__).resolve()==W/'research/strategy/s02/e111/switch.py'
+BASE=(0.,0.,0.,0)
+ROOT=(0,0,0)
+DEPTH=12
+LIMIT=48
+SCREENS=((-6,19,36),(20,54,-37),(32,50,26))
+ZONE=prior.zone(BASE[:2],(-120,-120),(241,241))
+CELLS=frozenset((x,y) for x in range(-120,121) for y in range(-120,121))
+ACTION={'F':(.1,0.),'R':(-.1,0.),'+':(0.,pi/20),'-':(0.,-pi/20)}
+INV=dict(zip('FR+-','RF-+'))
+CODE={k:R.ident.motion(wire_parts(((T,*c),))) for k,c in ACTION.items()}
+BACK={v:k for k,v in CODE.items()}
+assert len(BACK)==4
+ARMS=('E111','B4','keep','no_inverse','cumulative','rate')
+GRAPH=defaultdict(dict)
+def link(u,a,v):
+    assert a not in GRAPH[u] and INV[a] not in GRAPH[v]
+    GRAPH[u][a]=v
+    GRAPH[v][INV[a]]=u
+for j in range(16):link((j,0,0),'F',(j+1,0,0))
+for j,sign in ((5,1),(11,-1)):
+    for i in range(10):
+        link((j,0,sign*i),'+' if sign>0 else '-',(j,0,sign*(i+1)))
+    for i in range(7):link((j,i*sign,10*sign),'F',(j,(i+1)*sign,10*sign))
+assert len(GRAPH)==51 and sum(map(len,GRAPH.values()))==100
+FORKS={u for u in GRAPH if len(GRAPH[u])==3}
+assert FORKS=={(5,0,0),(11,0,0)}
+route='F'*11+'-'*10+'F'*7+'R'*7+'+'*10+'F'*3
+u=ROOT
+for a in route:u=GRAPH[u][a]
+assert len(route)==LIMIT and u==(14,0,0)
+save('domain.json',dict(start=BASE,graph=[(p,GRAPH[p]) for p in sorted(GRAPH)],screens=SCREENS,
+                        words=ACTION,packet=CODE,horizon=LIMIT,depth=DEPTH,geometric_only=route))
+def literal(w):
+    return [CODE[a] for a in w]
+def decode(word):
+    return ''.join(BACK[v] for v in word) if word else ''
+def context(req):
+    return req['budget_ns'],req['complete'],[(tuple(r['word']),r['cost_ns']) for r in req['words']]
+def check_request(req,names,h):
+    assert req['budget_ns']==h*T and req['complete'] is True
+    assert [decode(r['word']) for r in req['words']]==names
+    seen=set(req['seen']);data=[]
+    for i,r in enumerate(req['words']):
+        assert r['cost_ns']==len(names[i])*T<=h*T and len(names[i])<=DEPTH
+        first={}
+        for t,k in r['events']:
+            assert 0<t<=r['cost_ns'] and t%T==0 and k not in seen and k not in first
+            first[k]=t
+        # Integrate the number available at the beginning of every remaining interval.
+        tally=Counter(t//T for t in first.values())
+        n=area=0
+        for j in range(1,len(names[i])+1):
+            area+=n;n+=tally[j]
+        area+=n*(h-len(names[i]))
+        assert n==len(first)
+        data.append((n,area*T))
+    return data
+
+def best(names,values,ids=None,method='B4'):
+    pool=range(len(names)) if ids is None else ids
+    scores={}
+    for j in pool:
+        n,v=values[j]
+        if n:
+            scores[j]=n if method=='cumulative' else Fraction(n,T*len(names[j])) if method=='rate' else v
+    m=max(scores.values(),default=None)
+    ties=[j for j,v in scores.items() if v==m]
+    r=min(ties,key=lambda j:(len(names[j]),j),default=None)
+    return dict(ties=ties,heads=list(dict.fromkeys(names[j][0] for j in ties)),
+                rep=names[r] if r is not None else '',index=r,
+                score=None if m is None else [m.numerator,m.denominator])
+def raw_rank(req,names,val,ids,method):
+    ids=list(ids)
+    small=dict(req,words=[req['words'][i] for i in ids])
+    c=clock()
+    ans=E.choose(small,method)
+    dt=elapsed(c)
+    truth=best(names,val,ids,method)
+    assert [ids[j] for j in ans['ties']]==truth['ties'] and ans['score']==truth['score']
+    assert (None if ans['id'] is None else ids[ans['id']])==truth['index']
+    assert decode(ans['plan'])==truth['rep']
+    return truth,dt
+
+def verify_rank(out,names,truth):
+    assert out['indices']==truth['ties']
+    assert [decode(x) for x in out['words']]==[names[i] for i in truth['ties']]
+    assert [BACK[k] for k in out['heads']]==truth['heads']
+    assert decode(out['representative'])==truth['rep']
+    assert out['value']==(truth['score'][0] if truth['score'] else None)
+
+def independently(before,after,tail,status,names,data):
+    # Check all main optima (including terminal zero-area positive deliveries).
+    assert status in ('VALID','FINISHED','REVOKED','REJECTED')
+    if status!='VALID':
+        return after['rep'],False,('FORCED_RESELECT' if after['rep'] else
+                ('FINISHED_NO_SERVICE' if not tail else 'FORCED_NO_SERVICE'))
+    switch=bool(after['heads'] and tail[0] in before['heads'] and tail[0] not in after['heads'])
+    if switch:return after['rep'],True,'ACTIVE_SWITCH'
+    return tail,False,('KEEP' if data[names.index(tail)][0] else 'KEEP_TRANSIT')
+
+def switch111(old_req,req,tail,status,names,oldval,val,oldbest,newbest,review):
+    c=clock()
+    old_score=e111_score(old_req)
+    new_score=e111_score(req)
+    out=e111_decide(old_score,new_score,literal(tail),review)
+    dt=elapsed(c)
+    assert out['status']!='ABSTAIN',out.get('reason')
+    assert not out['execution_authority'] and not out['physical_safety_checked_by_function']
+    for s,b in ((old_score,oldval),(new_score,val)):
+        assert s['status']=='OK' and [(x['count'],x['area_key_ns']) for x in s['rows']]==b
+    verify_rank(out['before'],names,oldbest);verify_rank(out['after'],names,newbest)
+    if tail:
+        same=best(names,val,[j for j,w in enumerate(names) if w[0]==tail[0]])
+        verify_rank(out['same_head_current_best'],names,same)
+    word,sw,flag=independently(oldbest,newbest,tail,status,names,val)
+    assert (decode(out['recommended_word']),out['active_switch'],out['status'])==(word,sw,flag)
+    assert out['physical_head_change']==((tail[0]!=word[0]) if tail and word else None)
+    return word,dt,{k:out[k] for k in ('status','reason','active_switch','physical_head_change',
+            'old_head_before_optimal','old_head_after_optimal','old_word_before_optimal',
+            'old_word_after_optimal','old_tail_current_service','old_tail_affordable',
+            'old_tail_terminal_only','best_heads_disjoint','same_head_retail_available',
+            'nominal_loss_if_keep','old_tail_indices')}
+
+def paid_review(tail,rows,root,node,get,knowledge,log,h):
+    if not tail:return 'FINISHED',[]
+    assert len(tail)<=h and tail in dict(log['terms'])
+    layer=Layer(*knowledge[:2]);probe=[]
+    for a in tail:
+        assert a in GRAPH[node]
+        t=get(root,a)
+        e=C.assess(t,layer.source,layer.read)
+        probe.append((a,root,t['packets'][0]['cut'],V.classify(e['failures'])))
+        if not e['passed']:
+            assert tail not in rows
+            return ('REVOKED' if probe[-1][-1]=='rejected' else 'UNVERIFIED'),probe
+        root=t['packets'][0]['cut'];node=GRAPH[node][a]
+    assert tail in rows and rows[tail]['cut']==root
+    return 'VALID',probe
+
+def projection_log(names,events):
+    # Store relative first arrivals by differential at each payable prefix.
+    tree={'':[]};out=[]
+    for w,ev in zip(names,events):
+        prefix=tree[w[:-1]]
+        assert ev[:len(prefix)]==prefix and all(t==len(w)*T for t,k in ev[len(prefix):])
+        out.append([k for _,k in ev[len(prefix):]])
+        tree[w]=ev
+    return out
+
+def decision(method,h,root,node,old,new,prior_packet,tail,get,last_id,latest):
+    started=clock()
+    assert latest['clock']==(LIMIT-h+1)*T and latest['total']==len(new[0])
+    assert old[0]|set(latest['ground'])==new[0] and old[1]|set(dict(latest['blocked']))==new[1]
+    assert set(latest['added'])==new[0]-old[0] and set(latest['new_block'])==new[1]-old[1]
+    assert tuple((z[2],z[1],z[0]) for z in new[2])==tuple(latest['slots'])
+    assert new[0].isdisjoint(new[1])
+    rows,log=menu(root,node,h,new,get)
+    names=[r['name'] for r in rows];by={r['name']:r for r in rows}
+    assert len(names)==len(by) and len(log['terms'])<=50
+    assert tuple(w for w,_ in log['terms'])==wordset(node,h)
+    assert all(r['packets'][0]['start']==root for r in rows)
+    status,probe=paid_review(tail,by,root,node,get,new,log,h)
+    assert status!='UNVERIFIED'
+    fixed=(root,node,h,latest['version'],tuple(names),digest(log))
+    phase0=elapsed(started)
+    c=clock()
+    current,ev=projection(rows,new,h)
+    phase1=elapsed(c)
+    val=check_request(current,names,h)
+    b4=best(names,val)
+    q=dict(names=names,menu=log,head=prior_packet,tail=tail,review=status,
+           reviewed=probe,source=latest['version'],previous=last_id,context=digest(fixed),
+           cutoff_ns=(LIMIT+1)*T,left_ns=h*T,
+           arrivals=projection_log(names,ev),count_area=val,b4=b4,phase_ns=[phase0,phase1])
+    j=names.index(tail) if tail in by else None
+    q.update(old_projects=val[j] if j is not None else None,
+             old_is_optimal=(j in b4['ties']),old_head_optimal=tail[:1] in b4['heads'],
+             same_head_retail=bool(tail and tail[:1] in b4['heads'] and j not in b4['ties']))
+    ids=list(range(len(names)));basis='B4';detail={}
+    if method=='E111':
+        c=clock()
+        previous,pev=projection(rows,old,h)
+        q['before_project_ns']=elapsed(c)
+        before=check_request(previous,names,h);ob=best(names,before)
+        review=dict(same_context=(context(previous)==context(current) and
+                    fixed==(root,node,h,latest['version'],tuple(names),digest(log))),
+                    isolated_update=(not (old[0]-new[0]) and not (old[1]-new[1]) and
+                    (not last_id)==(h==LIMIT) and latest['i']==LIMIT-h),
+                    tail_status=status)
+        assert review['same_context'] and review['isolated_update']
+        word,dt,detail=switch111(previous,current,tail,status,names,before,val,ob,b4,review)
+        q.update(before=ob,before_values=before,before_arrivals=projection_log(names,pev),
+                 update_review=review)
+    elif method=='keep' and status=='VALID':
+        c=clock();word=tail;dt=elapsed(c);detail=dict(reason='valid_tail')
+    else:
+        if method in ('cumulative','rate'):basis=method
+        if method=='no_inverse' and prior_packet:
+            possible=[i for i,w in enumerate(names) if w[0]!=INV[prior_packet]]
+            if possible:ids=possible
+            detail=dict(banned_head=INV[prior_packet],nonreverse_available=bool(possible),
+                        blocked_by_rule=[i for i in range(len(names)) if i not in ids])
+        ans,dt=raw_rank(current,names,val,ids,basis)
+        word=ans['rep']
+        q.update(objective=basis,rank=ans)
+    if not tail:delta='finished_or_initial'
+    elif status!='VALID':delta='safety'
+    elif not word:delta='stop'
+    elif word==tail:delta='retain'
+    elif word[0]==tail[0]:delta='same_head_new_tail'
+    elif tail[0] in b4['heads']:delta='changed_but_old_head_tied'
+    elif not b4['heads']:delta='no_service'
+    else:delta='old_head_not_optimal_now'
+    q.update(word=word,status=detail,policy_ns=dt,delta=delta,decision_ns=elapsed(started))
+    if not word:return q,None
+    r=by[word];a=word[0];p=r['packets'][0]
+    assert Hname(p)==CODE[a] and p['start']==root and R._trace(root,(p,))==p['cut']
+    # Current safety rechecked immediately before committing one packet. No next observation yet.
+    t=get(root,a);layer=Layer(*new[:2]);e=C.assess(t,layer.source,layer.read)
+    assert e['passed'] and e['first']['stop_verified'] and e['first']['cut']==p['cut']
+    q.update(chosen_index=names.index(word),chosen_goal=r['cut'],chosen_checks=t['checks'],
+             precommit=dict(current=latest['version'],effective=p['effective'],stop=True,
+                            readers=e['keys'],support=Counter(k for _,k in e['cells'])))
+    return q,p

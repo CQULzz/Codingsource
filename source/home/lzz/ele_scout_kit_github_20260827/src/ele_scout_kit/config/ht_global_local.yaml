@@ -1,0 +1,31 @@
+/ht_traversability_node:
+  ros__parameters:
+    # This is the robot-following 10 m crop extracted from persistent global
+    # tiles, not the rolling mapper's current local posterior.
+    input_topic: /elevation_mapping_node/elevation_map_global_local
+    input_layer: elevation
+    output_topic: /ht_traversability/global_local
+
+    # Conservative aggregate switch. When true, publish ht_traversable=1 only
+    # if all eight directional probabilities are >= the threshold. Any one
+    # direction below the threshold makes the cell non-traversable (0).
+    aggregate_only: true
+    # Live-data calibration (2026-08-31): with the strict all-eight rule, 0.50
+    # left only 2.6% of valid cells green.  0.15 keeps the same conservative
+    # rule while yielding about 30% green cells on the sampled live frame.
+    traversability_threshold: 0.15
+
+    model_path: ""
+    device: cuda
+    allow_cpu_fallback: false
+    expected_resolution: 0.04
+    resolution_tolerance: 0.001
+    inference_fps: 20.0
+    warmup_rows: 250
+    warmup_cols: 250
+    warmup_iterations: 2
+    # Live global crops are substantially sparser than the offline accumulated
+    # maps. Require at least 30% of each 51x51 receptive field to be observed;
+    # cells below this support remain unknown (NaN), never traversable.
+    min_valid_ratio: 0.30
+    direction_channel_order: [0, 1, 2, 3, 4, 5, 6, 7]

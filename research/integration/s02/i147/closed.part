@@ -1,0 +1,148 @@
+def pair_cost(xs):
+    return [sum(x[j] for x in xs) for j in (0,1)]
+def run(method,rays):
+    start=clock()
+    root=BASE;node=ROOT;get=traces()
+    old=(frozenset(),frozenset(),())
+    first={};walls=set();edge=Counter();unordered=Counter();delta=Counter()
+    costs=[];policy=[];setup=[];forecast=[]
+    curve=[];added=[];counts=[];trace=[];arrivals=[];exits=[];returns=[];sw=[];changed=[]
+    status=Counter();reversal=0;repeat=0;zero=0;rejected=0;proposed=0;shifts=0
+    tail='';last_id=None;prev='';moves='';reason='cutoff';packet=stationary()
+    # Initial standing footprint checked before the first sample on every arm.
+    prior_only=Layer(*old[:2])
+    halt=C.trace(digest(('stand',root)),'initial','paid',root,())
+    init=C.assess(halt,prior_only.source,prior_only.read)
+    assert init['passed'] and init['cells'] and all(tag=='prior_only' for k,tag in init['cells'])
+    with (H/(method+'.jsonl')).open('x') as f:
+        write(f,dict(kind='initial_stop',root=root,checks=halt['checks'],prior_cells=len(init['cells'])))
+        for i in range(LIMIT+1):
+            q83_check()
+            assert len(moves)==i and packet['start']==root and packet['end_ns']==T
+            assert packet['effective']==wire_parts(packet['parts'])
+            assert R._trace(root,(packet,))==packet['cut']
+            payment=dict(index=i,start_ns=i*T,end_ns=(i+1)*T,price_ns=T,parent=last_id,
+                         verb=prev or 'W',packet=packet,node=node,model='finite_D')
+            write(f,dict(kind='paid',**payment))
+            if i:
+                last=node;node=GRAPH[node][prev]
+                if last in FORKS:exits.append((i,last,prev,node))
+                reversal+=int(i>1 and INV[moves[-2]]==prev)
+                repeat+=int(edge[last,node]>0)
+                edge[last,node]+=1;unordered[tuple(sorted((last,node)))]+=1
+                shifts+=int(root[-1]*packet['cut'][-1]==-1)
+            root=packet['cut']
+            assert dist(root[:2],(node[0]/10,node[1]/10))<1.e-10 and abs(root[2]-node[2]*pi/20)<1.e-10
+            if node in FORKS:arrivals.append((i,node))
+            if i and node==ROOT:returns.append((i,root))
+            c=clock()
+            new,obs=observation(packet,rays,old,i)
+            # Independent calculation consumes this arm's paid packet only.
+            n=check_bundle(packet,obs,i,rays,first,walls)
+            assert set(first)==new[0] and walls==new[1]
+            assert all(xy not in walls for xy in new[0])
+            assert C.assess(C.trace(digest(('stop',root)),'closed','paid',root,()),
+                            Layer(*new[:2]).source,Layer(*new[:2]).read)['passed']
+            write(f,dict(kind='received',source=obs,receive_and_check_ns=elapsed(c),
+                         payment=digest(payment),root=root,node=node))
+            trace.append(dict(i=i,root=root,node=node,version=obs['version'],payment=digest(payment),
+                              verb=prev,total=len(first),new=n,identity=Hname(packet)))
+            counts.append(len(first));added.append(n);curve.append(len(first)-counts[0])
+            if i and not n:zero+=1
+            if i==LIMIT:break
+            q83_check()
+            q,p=decision(method,LIMIT-i,root,node,old,new,prev,tail,get,last_id,obs)
+            log=q['menu'];proposed+=len(log['terms']);rejected+=len(log['terms'])-len(q['names'])
+            costs.append(q['decision_ns']);policy.append(q['policy_ns']);setup.append(q['phase_ns'][0])
+            forecast.append(pair_cost([q['phase_ns'][1],q.get('before_project_ns',[0,0])]))
+            delta[q['delta']]+=1
+            status[q['status'].get('reason',q.get('objective','unknown'))]+=1
+            if q['status'].get('active_switch'):
+                sw.append(dict(i=i+1,tail=tail,next=q['word'],before=q['before']['heads'],
+                               after=q['b4']['heads'],loss=q['status']['nominal_loss_if_keep'],
+                               disjoint=q['status']['best_heads_disjoint'],added=n))
+            if tail and q['word']!=tail:
+                changed.append([i+1,tail,q['word'],q['delta']])
+            write(f,dict(kind='decision',i=i,next=i+1,data=q))
+            trace[-1].update(intent=q['word'],heads=q['b4']['heads'],old=tail,delta=q['delta'],
+                              status=q['status'],menu_digest=q['context'])
+            if p is None:
+                reason='no_legal_motion' if not q['names'] else 'no_selectable_service'
+                break
+            assert q['word'] and q['precommit']['current']==obs['version']
+            last_id=obs['version'];prev=q['word'][0];tail=q['word'][1:];moves+=prev
+            old=new;packet=p
+            if i%12==0:note('prefix',[method,i,root,len(first),q['word'],len(q['names'])])
+        assert len(curve)==len(moves)+1
+        hold=curve+[curve[-1]]*(LIMIT-len(moves))
+        area=sum(hold[:-1])
+        assert area==sum((LIMIT-i)*n for i,n in enumerate(added) if i)
+        assert sum(added)==len(first) and len(hold)==LIMIT+1
+        write(f,dict(kind='end',stop=reason,remaining_ns=(LIMIT-len(moves))*T,receipts=len(trace),
+                     first_by_cell=sorted(first.items()),latched=sorted(walls)))
+    info=dict(method=method,stop=reason,motion=moves,packets=len(moves),paid_ns=len(trace)*T,
+        remaining_ns=(LIMIT-len(moves))*T,final=root,delivered=len(first),initial=counts[0],
+        gain=curve[-1],area_key_ticks=area,area_key_ns=area*T,permanent_counts=counts,
+        increments=added,new_curve=curve,carry_to_deadline=hold,withdrawn=0,veto_count=len(walls),
+        zero_gain_motion=zero,immediate_reverse=reversal,directed_edge_repeats=repeat,
+        undirected_edge_repeats=len(moves)-len(unordered),shifts=shifts,
+        turn_steps=sum(a in '+-' for a in moves),travel_steps=sum(a in 'FR' for a in moves),
+        fork_arrival=arrivals,fork_departure=exits,returned=returns,at_origin=node==ROOT,
+        same_initial_pose_gear=root==BASE,branches=sw,changes=changed,status=status,delta=delta,
+        offered=proposed,denied=rejected,decisions=len(costs),decision_ns=pair_cost(costs),
+        geometry_ns=pair_cost(setup),forecast_ns=pair_cost(forecast),policy_ns=pair_cost(policy),
+        arm_ns=elapsed(start),max_decision_ns=[max(x[j] for x in costs) for j in (0,1)])
+    save(method+'.summary.json',info)
+    note('arm',[method,info['stop'],moves,curve[-1],area,len(sw)])
+    get.cache_clear()
+    return info,trace
+
+def separation(pair,answers):
+    a,b=pair
+    (x,l),(y,r)=(answers[a],answers[b])
+    first=None;pre=None;common=0
+    for j,(u,v) in enumerate(zip(l,r)):
+        assert (u['payment'],u['version'],u['root'],u['identity'])==(v['payment'],v['version'],v['root'],v['identity'])
+        assert u.get('menu_digest')==v.get('menu_digest') and u.get('heads')==v.get('heads')
+        common+=1
+        if u.get('intent','')!=v.get('intent','') and pre is None:
+            pre=[j+1,u.get('intent'),v.get('intent')]
+        if u.get('intent','')[:1]!=v.get('intent','')[:1]:
+            first=dict(packet=j+1,history_end_ns=(j+1)*T,root=u['root'],node=u['node'],
+                       old=[u['old'],v['old']],words=[u['intent'],v['intent']],
+                       status=[u['status'],v['status']],common_best_heads=u['heads'],
+                       both_best=all(q['intent'][:1] in u['heads'] for q in (u,v)),
+                       next_own_receipts=[z[j+1]['new'] if j+1<len(z) else None for z in (l,r)],
+                       own_later_gain=[d['delivered']-u['total'] for d in (x,y)])
+            break
+    if first is None:assert len(l)==len(r) and x['motion']==y['motion']
+    return dict(pair=pair,common_paid=common,first_intent=pre,first_effective=first,
+                left_minus_right=[x[k]-y[k] for k in ('gain','area_key_ticks')])
+
+def run_all():
+    assert q83_deadline_ns>monotonic_ns()
+    rays=calibration()
+    assert 0<len(rays)<=300
+    answers={}
+    for method in ARMS:
+        check()
+        answers[method]=run(method,rays)
+        q83_check()
+    pairs=[separation(pair,answers) for pair in combinations(ARMS,2)]
+    save('differences.json',pairs)
+    d=answers['E111'][0]
+    deltas={p['pair'][1]:p['left_minus_right'] for p in pairs if p['pair'][0]=='E111'}
+    save('result.json',dict(arms=ARMS,active_slots=len(rays),delta=deltas,
+         main_active=len(d['branches']),main_crossed=bool(d['fork_departure']),
+         offers=sum(x[0]['offered'] for x in answers.values()),elapsed_wall_cpu_ns=mark()))
+    note('complete',deltas)
+    check()
+try:
+    run_all()
+except BaseException as error:
+    tb=error.__traceback__
+    while tb:
+        print('at',Path(tb.tb_frame.f_code.co_filename).name,tb.tb_lineno,flush=True)
+        tb=tb.tb_next
+    print('failure',type(error).__name__,str(error)[:200],flush=True)
+    raise

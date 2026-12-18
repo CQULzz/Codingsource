@@ -1,0 +1,286 @@
+"""I147. Newly registered D finite math. No live input, deployment or sensor call."""
+from pathlib import Path
+from importlib.util import spec_from_file_location
+from collections import defaultdict, Counter
+from hashlib import sha256
+from itertools import combinations
+from fractions import Fraction
+from math import cos,sin,floor,radians,dist,hypot
+from time import monotonic_ns,process_time_ns
+import json,sys
+
+H=Path(__file__).resolve().parent
+W=Path.cwd()
+assert H==W/'research/integration/s02/i147' and q83_cpu_s==900
+BIRTH=(monotonic_ns(),process_time_ns())
+def mark():
+    return [monotonic_ns()-BIRTH[0],process_time_ns()-BIRTH[1]]
+def dump(x):
+    return json.dumps(x,sort_keys=True,allow_nan=False,separators=(',',':'))
+def save(file,x):
+    with (H/file).open('x') as f:f.write(dump(x)+'\n')
+def digest(x):
+    return sha256(repr(x).encode('ascii')).hexdigest()
+def check():
+    for line in (H/'INPUTS.sha256').read_text().splitlines():
+        v,p=line.split('  ',1)
+        assert sha256(Path(p).read_bytes()).hexdigest()==v,p
+    q83_check()
+def note(key,x):
+    print(key,dump(x),mark(),flush=True)
+check()
+N=W/'research/navigation/s02'
+ns='research.navigation.s02.'
+sources={ns+'n82.motion':N/'n100/canonical/n82/motion.py',
+         'research.integration.s02.i102.run102':H.parent/'i116/canonical/i102/run102.py'}
+for k in ('nav95','graph95','trail102'):
+    sources[ns+'n95.'+k]=N/('n102/canonical/n95/'+k+'.py')
+class Pinned:
+    def find_spec(self,fullname,path=None,target=None):
+        if fullname in sources:return spec_from_file_location(fullname,sources[fullname])
+assert not set(sources)&set(sys.modules)
+sys.meta_path.insert(0,Pinned())
+from research.navigation.s02.n82 import motion as P
+from research.navigation.s02.n84 import access as A
+from research.navigation.s02.n85 import masks as M
+from research.navigation.s02.n92 import contract92 as C
+from research.navigation.s02.n95 import graph95 as G,nav95 as V
+from research.leader.s02.c73 import prior
+from research.integration.s02.i89 import forecast89 as F
+from research.integration.s02.i116 import contract116 as K
+from research.strategy.s02.e91 import policy as E
+R=K.R
+T=R.T
+assert all(Path(sys.modules[k].__file__).resolve()==p for k,p in sources.items())
+assert V.search is G.search and P.geometry is C.geometry is M.geometry
+assert P.READER_REVISION=='N100/1.world-closed' and T==F.T==P.TICK==100000000
+assert Path(E.__file__).resolve()==W/'research/strategy/s02/e91/policy.py'
+assert Path(F.__file__).resolve()==H.parent/'i89/forecast89.py'
+def position(p,t):
+    x,y,h=p['start'][:3];old=0
+    for end,ds,da in p['effective']:
+        frac=max(0,min(end-old,t-old))/(end-old)
+        x+=cos(h)*ds*frac;y+=sin(h)*ds*frac;h+=da*frac
+        old=end
+    return x,y,h
+
+def place(local,dst):
+    x,y=local;X,Y,h=dst
+    return X+(x*cos(h)-y*sin(h)),Y+(x*sin(h)+y*cos(h))
+
+class Conditional:
+    """No Page or Frame. Bind the two unmodified I89 methods to conditional inputs."""
+    witnesses=F.View.witnesses
+    events=F.View.events
+    def __init__(self,layers,basis):
+        self.direct,self.unknown,self.seen,self.veto=layers
+        self.basis=basis
+        self.cache={}
+
+from math import pi
+from research.integration.s02.i97.fork97 import _packet
+from research.sim.s02.p56.port56 import wire_parts
+from functools import lru_cache
+def clock():
+    return process_time_ns(),monotonic_ns()
+def elapsed(c):
+    return [a-b for a,b in zip(clock(),c)]
+def write(f,x):
+    f.write(dump(x)+'\n');f.flush()
+def headorder(p):
+    return _packet(p['effective'])[1]
+def Hname(p):
+    return R.ident.motion(p['effective'])
+
+# Local static plane intercepts. This immutable calibration contains no scene return.
+def calibration():
+    rig=json.loads((W/'research/sim/s02/p24/rig.json').read_bytes())
+    angles=rig['decoder'];mask=bytes.fromhex(rig['active_mask_le_hex'])
+    assert len(mask)==7200 and sum(z.bit_count() for z in mask)==48845
+    samples={(r,c) for r in range(7,1800,30) for c in (22,24,26,28,30)}
+    rays=[]
+    for r,c in sorted(samples):
+        b=32*r+c
+        if not (mask[b//8] & (1<<(b%8))):continue
+        a=radians(r*.2+floor(1.73*c/55.56*20)*.01+.13)
+        h=a+radians(angles['horizontal_clockwise_deg'][c])
+        v=radians(angles['vertical_deg'][c])
+        t=round(((r+1.73*c/55.56)/1800/10)*1.e9)
+        assert t==round((r+Fraction(c*173,5556))*T/1800) and 0<=t<T
+        o=(.1725+.03498*cos(a),-.03498*sin(a))
+        d=-(.84849-.005843221999999981)/sin(v)
+        assert .2<=d<=15
+        p=o[0]+d*cos(v)*cos(h),o[1]-d*cos(v)*sin(h)
+        rays.append((t,b,o,p,d))
+    save('calibration.json',dict(count=len(samples),active=len(rays),local=rays))
+    return tuple(sorted(rays))
+
+def barrier(o,p):
+    # Closed rectangular vertical screens. The selected head is already immutable.
+    best=None
+    for i,j,y in SCREENS:
+        lo,hi=0.,1.
+        for u,v,a,b in ((o[0],p[0],(i-.5)*.04,(j+.5)*.04),
+                         (o[1],p[1],(y-.5)*.04,(y+.5)*.04)):
+            if u==v:
+                if u<a or u>b:lo=2.
+            else:
+                l,r=(a-u)/(v-u),(b-u)/(v-u)
+                lo=max(lo,min(l,r));hi=min(hi,max(l,r))
+        if lo<=hi:
+            x=o[0]+lo*(p[0]-o[0])
+            candidate=(lo,(max(i,min(j,floor(x/.04+.5))),y))
+            if best is None or candidate<best:best=candidate
+    return best
+
+def model(p,rays):
+    floor_hits={};screen_hits={};near=0;hits=0
+    for t,b,o,g,d in rays:
+        src=F.at(p['start'],p['effective'],t)
+        air=place(o,src);ground=place(g,src)
+        cut=barrier(air,ground)
+        if cut is not None:
+            if d*cut[0]<.2:near+=1
+            else:screen_hits.setdefault(cut[1],(b,t))
+            continue
+        xy=F.key(*ground)
+        assert xy in CELLS
+        hits+=1
+        floor_hits.setdefault(xy,(t,b,xy,src,air,ground))
+    assert not set(floor_hits)&set(screen_hits)
+    return tuple(floor_hits.values()),tuple(sorted(screen_hits.items())),hits,near
+
+def alternate_hits(p,rays):
+    # Independently accumulate each slice at firing time. Check the two faces
+    # traversed in y and then the x faces, without a segment clip.
+    a={};b={}
+    for t,s,o,g,d in rays:
+        dst=position(p,t)
+        x,y=place(o,dst);u,v=place(g,dst)
+        cuts=[]
+        for l,r,k in SCREENS:
+            xmin,xmax=(l-.5)*.04,(r+.5)*.04
+            ymin,ymax=(k-.5)*.04,(k+.5)*.04
+            assert y<ymin or y>ymax
+            if y!=v:
+                for z in (ymin,ymax):
+                    f=(z-y)/(v-y);xx=x+f*(u-x)
+                    if 0<=f<=1 and xmin<=xx<=xmax:
+                        cuts.append((f,(min(r,max(l,floor(xx/.04+.5))),k)))
+            if x!=u:
+                for z,ix in ((xmin,l),(xmax,r)):
+                    f=(z-x)/(u-x);yy=y+f*(v-y)
+                    if 0<=f<=1 and ymin<=yy<=ymax:cuts.append((f,(ix,k)))
+        if cuts:
+            f,key=min(cuts)
+            if f*d>=.2:b.setdefault(key,(s,t))
+        else:
+            a.setdefault((floor(u/.04+.5),floor(v/.04+.5)),(s,t))
+    return a,b
+
+class Layer:
+    # Motion uses only current measured ground and the fixed prior. No synthetic HT.
+    def __init__(self,seen,veto):
+        self.direct=seen;self.veto=veto
+    def source(self,k):
+        return A.source(k,self.veto,self.direct,ZONE,(-120,-120,120,120))
+    def read(self,k):
+        x,c=k[:2],A.centre(k)
+        tag=A.direction(k,front=self.source(x),center=self.source(c),
+                        both=x in ZONE and c in ZONE,risk=False,scorable=False,
+                        evaluated=False,score=None)
+        return tag,None
+
+def stationary():
+    raw=((T,0.,0.),)
+    return dict(start=BASE,parts=raw,effective=wire_parts(raw),cut=BASE,end_ns=T,pad_ns=0)
+def traces():
+    # Caching exact one-packet geometry only, never a permission or a measurement.
+    @lru_cache(maxsize=92)
+    def get(p,a):
+        c=ACTION[a]
+        t=C.trace(digest(('conditional',p,a)),a,'paid',p,(c,))
+        assert t['cost_ns']==t['paid_ns']==T and len(t['packets'])==1
+        x=t['packets'][0]
+        assert x['start']==p and x['effective']==wire_parts(x['parts']) and not x['pad_ns']
+        assert any(k[0]=='wire_stop' and k[3]==T for k in t['checks'])
+        assert R._trace(p,(x,))==x['cut']
+        return t
+    return get
+
+def menu(root,node,h,observed,get):
+    now=Layer(observed[0],observed[1]); arcs={};seq={};rows=[];log=[]
+    for w in wordset(node,h):
+        prefix=w[:-1];a=w[-1]
+        prev=seq.get(prefix,())
+        if prev is None:
+            log.append((w,'blocked_prefix'));seq[w]=None;continue
+        s=prev[-1]['cut'] if prev else root
+        if (s,a) not in arcs:
+            t=get(s,a);ev=C.assess(t,now.source,now.read);p=t['packets'][0]
+            assert ev['passed']==ev['first']['stop_verified']
+            assert p['start']==s and p['cut']==R._trace(s,(p,))
+            assert ev['passed']==(all(tag in ('direct','prior_only') for _,tag in ev['cells']) and all(tag=='prior_direction' for _,tag in ev['keys']))
+            row=dict(id=len(arcs),label=a,s=s,cut=p['cut'],effective=p['effective'],
+                body=len(ev['cells']),support=dict(Counter(k for _,k in ev['cells'])),
+                readers=ev['keys'],nominal_ns=t['cost_ns'],packet_ns=t['paid_ns'],
+                prior=len(ev['prior']),check_digest=digest(t['checks']),
+                qualified=V.classify(ev['failures']),failed=ev['failures'])
+            arcs[s,a]=p,row
+        packet,record=arcs[s,a]
+        log.append((w,record['id']))
+        if record['qualified']!='verified':seq[w]=None;continue
+        path=prev+(packet,)
+        seq[w]=path
+        rows.append(dict(name=w,packets=path,cut=packet['cut']))
+    assert all(r['name'][1:]=='' or seq[r['name'][:-1]] for r in rows)
+    return rows,dict(terms=log,arcs=[x[1] for x in arcs.values()])
+
+def projection(rows,knowledge,h):
+    seen,veto,basis=knowledge
+    view=Conditional((seen,CELLS-seen-veto,seen,veto),basis)
+    q=[dict(packets=r['packets'],events=view.events(r['packets'])) for r in rows]
+    req=R._project(q,tuple(sorted(map(F.identity,seen))),h*T,True)
+    assert len(req['words'])==len(rows)
+    return req,[r['events'] for r in q]
+
+def observation(packet,rays,prev,i):
+    basis,wall,hit_count,blind=model(packet,rays)
+    old,known=prev[:2]
+    current={x[2] for x in basis};k=set(dict(wall))
+    assert not (current&known or k&old)
+    delivered=old|current;veto=known|k
+    return (delivered,veto,basis),dict(i=i,clock=(i+1)*T,ground=sorted(current),
+        slots=[(x[2],x[1],x[0]) for x in basis],blocked=wall,near=blind,hits=hit_count,
+        added=sorted(current-old),new_block=sorted(k-known),prior_not_counted=True,
+        total=len(delivered),n_repeat=len(current&old),version=digest((i,packet['cut'],
+                    sorted(delivered),sorted(veto),tuple((x[1],x[2]) for x in basis))))
+
+
+def wordset(node,n):
+    def walk(u,parent,prefix):
+        if len(prefix)>=min(n,DEPTH):return
+        for c in 'FR+-':
+            v=GRAPH[u].get(c)
+            if v is None or v==parent:continue
+            yield prefix+c
+            yield from walk(v,u,prefix+c)
+    return tuple(walk(node,None,''))
+def check_bundle(packet,obs,i,rays,first,veto):
+    # Independent clipping, exact raw-slot order and permanent arrival ledger.
+    ground,blocks=alternate_hits(packet,rays)
+    assert ground=={tuple(xy):(b,t) for xy,b,t in obs['slots']}
+    assert blocks=={tuple(xy):tuple(z) for xy,z in obs['blocked']}
+    assert sorted(ground)==list(map(tuple,obs['ground']))
+    new=set(ground)-set(first)
+    assert obs['i']==i and obs['clock']==(i+1)*T
+    assert new==set(map(tuple,obs['added']))
+    assert set(blocks)-veto==set(map(tuple,obs['new_block']))
+    assert not set(ground)&(set(blocks)|veto) and not set(blocks)&set(first)
+    for q in new:first[q]=i
+    veto.update(blocks)
+    assert obs['version']==digest((i,tuple(packet['cut']),sorted(first),sorted(veto),
+                    tuple((b,q) for q,(b,t) in ground.items())))
+    assert len(first)==obs['total'] and obs['n_repeat']==len(ground)-len(new)
+    return len(new)
+

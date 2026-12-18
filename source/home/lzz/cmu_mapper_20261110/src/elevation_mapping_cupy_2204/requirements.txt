@@ -1,0 +1,17 @@
+###### Ubuntu 22.04 / ROS 2 Humble compatible Python requirements ######
+# Prefer Ubuntu apt packages where available:
+#   python3-numpy python3-scipy python3-opencv python3-skimage
+#   python3-matplotlib python3-networkx python3-shapely python3-yaml
+numpy>=1.21
+scipy>=1.8
+ruamel.yaml>=0.17
+simple-parsing>=0.0.20
+scikit-image>=0.18.3
+matplotlib>=3.5
+networkx>=2.4
+shapely>=1.8
+
+# GPU packages are not provided as native Ubuntu 22.04 apt packages.
+# Install matching wheels for the machine CUDA/driver stack.
+cupy-cuda12x>=12,<13
+torch>=2.4,<2.5

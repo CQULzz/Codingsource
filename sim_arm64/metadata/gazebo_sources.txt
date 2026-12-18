@@ -1,0 +1,41 @@
+Package: gazebo
+Format: 3.0 (quilt)
+Binary: gazebo-common, gazebo, libgazebo11, libgazebo-dev, gazebo-plugin-base, gazebo-doc
+Architecture: any all
+Version: 11.10.2+dfsg-1
+Priority: optional
+Section: universe/misc
+Maintainer: Debian Science Maintainers <debian-science-maintainers@lists.alioth.debian.org>
+Uploaders: Jose Luis Rivero <jrivero@osrfoundation.org>
+Standards-Version: 4.6.0
+Build-Depends: cmake, pkg-config, debhelper-compat (= 13), dh-sequence-bash-completion, doxygen, doxygen-latex, texlive-fonts-recommended, fonts-liberation, fonts-roboto-unhinted, fonts-dejavu-core, libgraphviz-dev, libccd-dev, libopenal-dev, libfreeimage-dev, libprotoc-dev, libprotobuf-dev, protobuf-compiler, freeglut3-dev, libcurl4-openssl-dev | libcurl-dev, libtinyxml-dev, libtinyxml2-dev, libtar-dev, libtbb-dev, libogre-1.9-dev, libxml2-dev, qtbase5-dev, libqwt-qt5-dev, libqt5opengl5-dev, libqtpropertybrowser-dev, libboost-dev, libboost-filesystem-dev, libboost-program-options-dev, libboost-regex-dev, libboost-iostreams-dev, libgts-dev, libavformat-dev, libavcodec-dev, libswscale-dev, libusb-1.0-0-dev, libspnav-dev, libsdformat9-dev, libignition-math-dev (>= 6), libignition-transport8-dev, libignition-msgs5-dev (>= 5.1), libignition-common3-dev (>= 3.14.0+dfsg-3), libignition-fuel-tools4-dev, libbullet-dev, libsimbody-dev, libgdal-dev, libdart-all-dev, libdart-external-ikfast-dev, libdart-external-imgui-dev, libdart-external-lodepng-dev, libdart-external-odelcpsolver-dev, libdart-external-convhull-3d-dev, xsltproc, libgtest-dev, libtinyobjloader-dev
+Testsuite: autopkgtest
+Homepage: http://gazebosim.org/
+Vcs-Browser: https://salsa.debian.org/science-team/gazebo
+Vcs-Git: https://salsa.debian.org/science-team/gazebo.git
+Directory: pool/universe/g/gazebo
+Package-List:
+ gazebo deb science optional arch=any
+ gazebo-common deb science optional arch=all
+ gazebo-doc deb doc optional arch=all
+ gazebo-plugin-base deb science optional arch=any
+ libgazebo-dev deb libdevel optional arch=any
+ libgazebo11 deb libs optional arch=any
+Files:
+ e131f47ce35662900adda1e27909f037 3118 gazebo_11.10.2+dfsg-1.dsc
+ 1b2bfa824cf615e0a8b0ffe2e129d7ae 47457048 gazebo_11.10.2+dfsg.orig.tar.xz
+ d6fb6ab4dce33a5795963aef721fa79d 18028 gazebo_11.10.2+dfsg-1.debian.tar.xz
+Checksums-Sha1:
+ e6c02a763549e973c174ee6e2d92c361e75af0c3 3118 gazebo_11.10.2+dfsg-1.dsc
+ 2579390b5738bf595729d18e73daccf6f40449d6 47457048 gazebo_11.10.2+dfsg.orig.tar.xz
+ 362389eb06d521c01fe63585c978dc1ffe78c7ee 18028 gazebo_11.10.2+dfsg-1.debian.tar.xz
+Checksums-Sha256:
+ 4fb4738fa5a24666c034b62b070b17ec38d308ff89a69962a2a18fc2ae824471 3118 gazebo_11.10.2+dfsg-1.dsc
+ 4f90e170117ed58f269ed2c30089b23f9b8a41ce0c80e783656b0843d518ee1c 47457048 gazebo_11.10.2+dfsg.orig.tar.xz
+ 7a7dad0e9da6976370398c9221312adb156ffceed7796a1b5ba41616194742c2 18028 gazebo_11.10.2+dfsg-1.debian.tar.xz
+Checksums-Sha512:
+ 203a897f0992586ae2bffdca9354d61f8bb6f2946cfecece02126aa7aa3812f5f6388b1cd5716184bab017d82bbff73f31bcda23e790c5e3f613bdbf2f6ad7dc 3118 gazebo_11.10.2+dfsg-1.dsc
+ 83c9a53d87819eb946a9036439b2da5c76a3e67621d1136c70f9ff19f31fa04524a4e1a6afa2d85f80239012638d41595b83b34a61738c9d1bd243a2a1582f5f 47457048 gazebo_11.10.2+dfsg.orig.tar.xz
+ ee206c8c0d732dd56d71bb9e240c51a65787cc8d7a87d005cd592a25608bbc5dceaf5dfbdf4fbcba27723b0e692591b96cc75775de9f2623c4b8bb06cc6b6dd6 18028 gazebo_11.10.2+dfsg-1.debian.tar.xz
+Testsuite-Triggers: build-essential, pkg-config
+

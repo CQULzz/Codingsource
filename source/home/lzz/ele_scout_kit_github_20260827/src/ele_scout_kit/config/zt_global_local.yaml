@@ -1,0 +1,16 @@
+/zt_traversability_node:
+  ros__parameters:
+    # This is the robot-following 10 m crop extracted from persistent global
+    # tiles, not the rolling mapper's current local posterior.
+    input_topic: /elevation_mapping_node/elevation_map_global_local
+    input_layer: elevation
+    output_topic: /zt_traversability/global_local_8dir
+
+    model_path: ""
+    device: cuda
+    allow_cpu_fallback: false
+    expected_resolution: 0.04
+    resolution_tolerance: 0.001
+    inference_fps: 5.0
+    min_valid_ratio: 0.70
+    direction_channel_order: [0, 1, 2, 3, 4, 5, 6, 7]

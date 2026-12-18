@@ -1,0 +1,5378 @@
+{
+  "evidence": "synthetic_mechanism_tests_only",
+  "cell_m": 0.04,
+  "direction": [
+    {
+      "case": "original",
+      "gate": [
+        49,
+        0,
+        0,
+        0.9
+      ],
+      "graph": {
+        "version": 1,
+        "direct": 7381,
+        "sites": 15,
+        "poses": 240,
+        "unvisited_sites": 12,
+        "passage_sites": 0,
+        "good_arcs": 3,
+        "rejected_arcs": 0,
+        "changes": {}
+      },
+      "feedback": [],
+      "plan": {
+        "task": "direction",
+        "version": 1,
+        "start": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "goal": [
+          72,
+          0,
+          0,
+          null
+        ],
+        "ok": true,
+        "stats": {
+          "astar_pops": 3,
+          "searches": 1,
+          "connected": 3,
+          "hybrid_calls": 0
+        },
+        "failures": [],
+        "status": "verified",
+        "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        "segments": [
+          {
+            "start": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "target": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "version": 1,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": false,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": 1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          },
+          {
+            "start": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "target": [
+              48,
+              0,
+              0,
+              null
+            ],
+            "version": 1,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": false,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": 1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              48,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          },
+          {
+            "start": [
+              48,
+              0,
+              0,
+              1
+            ],
+            "target": [
+              72,
+              0,
+              0,
+              null
+            ],
+            "version": 1,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": false,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": 1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              72,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          }
+        ],
+        "waypoints": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            24,
+            0,
+            0,
+            1
+          ],
+          [
+            48,
+            0,
+            0,
+            1
+          ],
+          [
+            72,
+            0,
+            0,
+            1
+          ]
+        ],
+        "ns": 2880000000,
+        "margin": 0.4,
+        "prior_checks": 0,
+        "end": [
+          72,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "case": "unrelated",
+      "gate": [
+        49,
+        0,
+        2,
+        0.1
+      ],
+      "graph": {
+        "version": 2,
+        "direct": 7381,
+        "sites": 15,
+        "poses": 240,
+        "unvisited_sites": 12,
+        "passage_sites": 0,
+        "good_arcs": 3,
+        "rejected_arcs": 0,
+        "changes": {
+          "rechecked": 3
+        }
+      },
+      "feedback": [
+        {
+          "start": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "target": [
+            24,
+            0,
+            0,
+            null
+          ],
+          "old_version": 1,
+          "status": "rechecked",
+          "check": {
+            "ok": true,
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0
+          }
+        },
+        {
+          "start": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            48,
+            0,
+            0,
+            null
+          ],
+          "old_version": 1,
+          "status": "rechecked",
+          "check": {
+            "ok": true,
+            "end": [
+              48,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0
+          }
+        },
+        {
+          "start": [
+            48,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            72,
+            0,
+            0,
+            null
+          ],
+          "old_version": 1,
+          "status": "rechecked",
+          "check": {
+            "ok": true,
+            "end": [
+              72,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0
+          }
+        }
+      ],
+      "plan": {
+        "task": "direction",
+        "version": 2,
+        "start": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "goal": [
+          72,
+          0,
+          0,
+          null
+        ],
+        "ok": true,
+        "stats": {
+          "astar_pops": 3,
+          "searches": 1,
+          "connected": 3,
+          "hybrid_calls": 0
+        },
+        "failures": [],
+        "status": "verified",
+        "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        "segments": [
+          {
+            "start": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "target": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "version": 2,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": true,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": -1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          },
+          {
+            "start": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "target": [
+              48,
+              0,
+              0,
+              null
+            ],
+            "version": 2,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": true,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": -1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              48,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          },
+          {
+            "start": [
+              48,
+              0,
+              0,
+              1
+            ],
+            "target": [
+              72,
+              0,
+              0,
+              null
+            ],
+            "version": 2,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": true,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": -1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              72,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          }
+        ],
+        "waypoints": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            24,
+            0,
+            0,
+            1
+          ],
+          [
+            48,
+            0,
+            0,
+            1
+          ],
+          [
+            72,
+            0,
+            0,
+            1
+          ]
+        ],
+        "ns": 2880000000,
+        "margin": 0.4,
+        "prior_checks": 0,
+        "end": [
+          72,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "case": "forward_low",
+      "gate": [
+        49,
+        0,
+        0,
+        0.1
+      ],
+      "graph": {
+        "version": 3,
+        "direct": 7381,
+        "sites": 15,
+        "poses": 240,
+        "unvisited_sites": 12,
+        "passage_sites": 0,
+        "good_arcs": 3,
+        "rejected_arcs": 0,
+        "changes": {
+          "rechecked": 2,
+          "withdrawn": 1
+        }
+      },
+      "feedback": [
+        {
+          "start": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "target": [
+            24,
+            0,
+            0,
+            null
+          ],
+          "old_version": 2,
+          "status": "rechecked",
+          "check": {
+            "ok": true,
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0
+          }
+        },
+        {
+          "start": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            48,
+            0,
+            0,
+            null
+          ],
+          "old_version": 2,
+          "status": "withdrawn",
+          "check": {
+            "ok": false,
+            "at": [
+              36,
+              0,
+              0,
+              1
+            ],
+            "index": 12,
+            "cmd": "F",
+            "reason": "direction",
+            "key": [
+              49,
+              0,
+              0,
+              0.1,
+              50
+            ]
+          }
+        },
+        {
+          "start": [
+            48,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            72,
+            0,
+            0,
+            null
+          ],
+          "old_version": 2,
+          "status": "rechecked",
+          "check": {
+            "ok": true,
+            "end": [
+              72,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0
+          }
+        }
+      ],
+      "plan": {
+        "task": "direction",
+        "version": 3,
+        "start": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "goal": [
+          72,
+          0,
+          0,
+          null
+        ],
+        "ok": true,
+        "stats": {
+          "astar_pops": 3,
+          "searches": 1,
+          "connected": 3,
+          "hybrid_calls": 0
+        },
+        "failures": [],
+        "status": "verified",
+        "word": "FFFFFFFFFFFFFFFFFFFFFFFF++++++++RRRRRRRRRRRRRRRRRRRRRRRR++++++++FFFFFFFFFFFFFFFFFFFFFFFF",
+        "segments": [
+          {
+            "start": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "target": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "version": 3,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": true,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": -1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          },
+          {
+            "start": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "target": [
+              48,
+              0,
+              0,
+              null
+            ],
+            "version": 3,
+            "cluster": {
+              "generated": 5,
+              "tried": 5,
+              "atom_checks": 173,
+              "first_denials": [
+                {
+                  "at": [
+                    36,
+                    0,
+                    0,
+                    1
+                  ],
+                  "cmd": "F",
+                  "atom": 12,
+                  "reason": "direction",
+                  "key": [
+                    49,
+                    0,
+                    0,
+                    0.1,
+                    50
+                  ],
+                  "ns": 960000000,
+                  "word": "FFFFFFFFFFFFFFFFFFFFFFFF"
+                }
+              ],
+              "rejected": {
+                "direction": 1
+              },
+              "valid_tried": 4,
+              "prior_proposed": false,
+              "word": "++++++++RRRRRRRRRRRRRRRRRRRRRRRR++++++++",
+              "cost_ns": 4960000000,
+              "margin": 0.25,
+              "legs": 1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "++++++++RRRRRRRRRRRRRRRRRRRRRRRR++++++++",
+            "end": [
+              48,
+              0,
+              0,
+              -1
+            ],
+            "ns": 4960000000,
+            "margin": 0.25
+          },
+          {
+            "start": [
+              48,
+              0,
+              0,
+              -1
+            ],
+            "target": [
+              72,
+              0,
+              0,
+              null
+            ],
+            "version": 3,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": false,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": 1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              72,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          }
+        ],
+        "waypoints": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            24,
+            0,
+            0,
+            1
+          ],
+          [
+            48,
+            0,
+            0,
+            -1
+          ],
+          [
+            72,
+            0,
+            0,
+            1
+          ]
+        ],
+        "ns": 6880000000,
+        "margin": 0.25,
+        "prior_checks": 0,
+        "end": [
+          72,
+          0,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "case": "restored",
+      "gate": [
+        49,
+        0,
+        0,
+        0.9
+      ],
+      "graph": {
+        "version": 4,
+        "direct": 7381,
+        "sites": 15,
+        "poses": 240,
+        "unvisited_sites": 12,
+        "passage_sites": 0,
+        "good_arcs": 3,
+        "rejected_arcs": 0,
+        "changes": {
+          "rechecked": 3
+        }
+      },
+      "feedback": [
+        {
+          "start": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "target": [
+            24,
+            0,
+            0,
+            null
+          ],
+          "old_version": 3,
+          "status": "rechecked",
+          "check": {
+            "ok": true,
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0
+          }
+        },
+        {
+          "start": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            48,
+            0,
+            0,
+            null
+          ],
+          "old_version": 3,
+          "status": "rechecked",
+          "check": {
+            "ok": true,
+            "end": [
+              48,
+              0,
+              0,
+              -1
+            ],
+            "ns": 4960000000,
+            "margin": 0.25,
+            "prior_checks": 0
+          }
+        },
+        {
+          "start": [
+            48,
+            0,
+            0,
+            -1
+          ],
+          "target": [
+            72,
+            0,
+            0,
+            null
+          ],
+          "old_version": 3,
+          "status": "rechecked",
+          "check": {
+            "ok": true,
+            "end": [
+              72,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0
+          }
+        }
+      ],
+      "plan": {
+        "task": "direction",
+        "version": 4,
+        "start": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "goal": [
+          72,
+          0,
+          0,
+          null
+        ],
+        "ok": true,
+        "stats": {
+          "astar_pops": 3,
+          "searches": 1,
+          "connected": 3,
+          "hybrid_calls": 0
+        },
+        "failures": [],
+        "status": "verified",
+        "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        "segments": [
+          {
+            "start": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "target": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "version": 4,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": true,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": -1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          },
+          {
+            "start": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "target": [
+              48,
+              0,
+              0,
+              null
+            ],
+            "version": 4,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": true,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": 1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              48,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          },
+          {
+            "start": [
+              48,
+              0,
+              0,
+              1
+            ],
+            "target": [
+              72,
+              0,
+              0,
+              null
+            ],
+            "version": 4,
+            "cluster": {
+              "generated": 5,
+              "tried": 1,
+              "atom_checks": 24,
+              "first_denials": [],
+              "rejected": {},
+              "valid_tried": 1,
+              "prior_proposed": false,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+              "cost_ns": 960000000,
+              "margin": 0.4,
+              "legs": 1
+            },
+            "method": "primitives",
+            "hybrid": null,
+            "ok": true,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "end": [
+              72,
+              0,
+              0,
+              1
+            ],
+            "ns": 960000000,
+            "margin": 0.4
+          }
+        ],
+        "waypoints": [
+          [
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            24,
+            0,
+            0,
+            1
+          ],
+          [
+            48,
+            0,
+            0,
+            1
+          ],
+          [
+            72,
+            0,
+            0,
+            1
+          ]
+        ],
+        "ns": 2880000000,
+        "margin": 0.4,
+        "prior_checks": 0,
+        "end": [
+          72,
+          0,
+          0,
+          1
+        ]
+      }
+    }
+  ],
+  "narrow": {
+    "opening_m": 0.84,
+    "old": {
+      "task": "offset_opening",
+      "version": 1,
+      "start": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "goal": [
+        96,
+        0,
+        0,
+        null
+      ],
+      "ok": true,
+      "stats": {
+        "astar_pops": 4,
+        "searches": 1,
+        "connected": 4,
+        "hybrid_calls": 0
+      },
+      "failures": [],
+      "status": "verified",
+      "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+      "segments": [
+        {
+          "start": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "target": [
+            24,
+            0,
+            0,
+            null
+          ],
+          "version": 1,
+          "cluster": {
+            "generated": 5,
+            "tried": 1,
+            "atom_checks": 24,
+            "first_denials": [],
+            "rejected": {},
+            "valid_tried": 1,
+            "prior_proposed": false,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "cost_ns": 960000000,
+            "margin": 0.4,
+            "legs": 1
+          },
+          "method": "primitives",
+          "hybrid": null,
+          "ok": true,
+          "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+          "end": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "ns": 960000000,
+          "margin": 0.4
+        },
+        {
+          "start": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            48,
+            0,
+            0,
+            null
+          ],
+          "version": 1,
+          "cluster": {
+            "generated": 5,
+            "tried": 1,
+            "atom_checks": 24,
+            "first_denials": [],
+            "rejected": {},
+            "valid_tried": 1,
+            "prior_proposed": false,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "cost_ns": 960000000,
+            "margin": 0.4,
+            "legs": 1
+          },
+          "method": "primitives",
+          "hybrid": null,
+          "ok": true,
+          "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+          "end": [
+            48,
+            0,
+            0,
+            1
+          ],
+          "ns": 960000000,
+          "margin": 0.4
+        },
+        {
+          "start": [
+            48,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            72,
+            0,
+            0,
+            null
+          ],
+          "version": 1,
+          "cluster": {
+            "generated": 5,
+            "tried": 1,
+            "atom_checks": 24,
+            "first_denials": [],
+            "rejected": {},
+            "valid_tried": 1,
+            "prior_proposed": false,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "cost_ns": 960000000,
+            "margin": 0.4,
+            "legs": 1
+          },
+          "method": "primitives",
+          "hybrid": null,
+          "ok": true,
+          "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+          "end": [
+            72,
+            0,
+            0,
+            1
+          ],
+          "ns": 960000000,
+          "margin": 0.4
+        },
+        {
+          "start": [
+            72,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            96,
+            0,
+            0,
+            null
+          ],
+          "version": 1,
+          "cluster": {
+            "generated": 5,
+            "tried": 1,
+            "atom_checks": 24,
+            "first_denials": [],
+            "rejected": {},
+            "valid_tried": 1,
+            "prior_proposed": false,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+            "cost_ns": 960000000,
+            "margin": 0.4,
+            "legs": 1
+          },
+          "method": "primitives",
+          "hybrid": null,
+          "ok": true,
+          "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+          "end": [
+            96,
+            0,
+            0,
+            1
+          ],
+          "ns": 960000000,
+          "margin": 0.4
+        }
+      ],
+      "waypoints": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          24,
+          0,
+          0,
+          1
+        ],
+        [
+          48,
+          0,
+          0,
+          1
+        ],
+        [
+          72,
+          0,
+          0,
+          1
+        ],
+        [
+          96,
+          0,
+          0,
+          1
+        ]
+      ],
+      "ns": 3840000000,
+      "margin": 0.4,
+      "prior_checks": 0,
+      "end": [
+        96,
+        0,
+        0,
+        1
+      ]
+    },
+    "uniform": {
+      "task": "offset_opening",
+      "version": 2,
+      "start": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "goal": [
+        96,
+        0,
+        0,
+        null
+      ],
+      "ok": false,
+      "stats": {
+        "astar_pops": 47,
+        "searches": 7,
+        "connected": 10,
+        "hybrid_calls": 5
+      },
+      "failures": [
+        {
+          "start": [
+            18,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            54,
+            0,
+            0,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 5,
+            "tried": 5,
+            "atom_checks": 57,
+            "first_denials": [
+              {
+                "at": [
+                  22,
+                  0,
+                  0,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 4,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 1440000000,
+                "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+              },
+              {
+                "at": [
+                  22,
+                  0,
+                  8,
+                  -1
+                ],
+                "cmd": "R",
+                "atom": 12,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 5440000000,
+                "word": "++++++++RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR++++++++"
+              },
+              {
+                "at": [
+                  22,
+                  0,
+                  8,
+                  -1
+                ],
+                "cmd": "R",
+                "atom": 12,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 5440000000,
+                "word": "++++++++RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR--------"
+              },
+              {
+                "at": [
+                  22,
+                  0,
+                  8,
+                  -1
+                ],
+                "cmd": "R",
+                "atom": 12,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 5440000000,
+                "word": "--------RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR++++++++"
+              }
+            ],
+            "rejected": {
+              "obstacle": 5
+            },
+            "valid_tried": 0,
+            "prior_proposed": false
+          },
+          "method": "hybrid",
+          "hybrid": {
+            "used": true,
+            "status": "budget",
+            "pops": 400,
+            "checked": 5525,
+            "shots": 258,
+            "aliases": 475,
+            "first_alias": [
+              [
+                18,
+                0,
+                0,
+                1
+              ],
+              [
+                19,
+                0,
+                0,
+                1
+              ]
+            ],
+            "turn_expansions": 427,
+            "cap": 400,
+            "price_ns": null,
+            "closed_labels": 613,
+            "bin_m": 0.08
+          },
+          "ok": false
+        },
+        {
+          "start": [
+            18,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            48,
+            24,
+            2,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 1490,
+            "tried": 16,
+            "atom_checks": 108,
+            "first_denials": [
+              {
+                "at": [
+                  18,
+                  0,
+                  1,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 1,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -2
+                ],
+                "ns": 2054890070,
+                "word": "+FFFFFF+FFFFFFFFFFFFFFFFFF"
+              },
+              {
+                "at": [
+                  22,
+                  0,
+                  0,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 4,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 2097645008,
+                "word": "FFFFFF++FFFFFFFFFFFFFFFFFFFFFFFF"
+              },
+              {
+                "at": [
+                  19,
+                  1,
+                  2,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 3,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  3
+                ],
+                "ns": 2464555600,
+                "word": "++FFFFFFFFFFFFFFFFFF-FFFFFF+"
+              },
+              {
+                "at": [
+                  18,
+                  0,
+                  1,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 1,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -2
+                ],
+                "ns": 2519634472,
+                "word": "+FFFFFFFFFFFF++FFFFFF-"
+              }
+            ],
+            "rejected": {
+              "obstacle": 14,
+              "unknown": 2
+            },
+            "valid_tried": 0,
+            "prior_proposed": false
+          },
+          "method": "hybrid",
+          "hybrid": {
+            "used": true,
+            "status": "budget",
+            "pops": 400,
+            "checked": 1725,
+            "shots": 18,
+            "aliases": 459,
+            "first_alias": [
+              [
+                18,
+                0,
+                0,
+                1
+              ],
+              [
+                19,
+                0,
+                0,
+                1
+              ]
+            ],
+            "turn_expansions": 403,
+            "cap": 400,
+            "price_ns": null,
+            "closed_labels": 586,
+            "bin_m": 0.08
+          },
+          "ok": false
+        },
+        {
+          "start": [
+            24,
+            24,
+            2,
+            1
+          ],
+          "target": [
+            48,
+            24,
+            1,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 8,
+            "tried": 8,
+            "atom_checks": 12,
+            "first_denials": [
+              {
+                "at": [
+                  24,
+                  24,
+                  1,
+                  1
+                ],
+                "cmd": "-",
+                "atom": 1,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 1755167235,
+                "word": "--FFFFFFFFFFFFFFFFFFFFFFFF+"
+              },
+              {
+                "at": [
+                  24,
+                  24,
+                  2,
+                  1
+                ],
+                "cmd": "+",
+                "atom": 0,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 4164832765,
+                "word": "++++++RRRRRRRRRRRRRRRRRRRRRRRR-------"
+              },
+              {
+                "at": [
+                  24,
+                  24,
+                  2,
+                  1
+                ],
+                "cmd": "+",
+                "atom": 0,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 4755167235,
+                "word": "++++++++++++++FFFFFFFFFFFFFFFFFFFFFFFF+"
+              },
+              {
+                "at": [
+                  24,
+                  24,
+                  2,
+                  1
+                ],
+                "cmd": "+",
+                "atom": 0,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 4755167235,
+                "word": "++++++RRRRRRRRRRRRRRRRRRRRRRRR+++++++++"
+              }
+            ],
+            "rejected": {
+              "obstacle": 8
+            },
+            "valid_tried": 0,
+            "prior_proposed": false
+          },
+          "method": "hybrid",
+          "hybrid": {
+            "used": true,
+            "status": "budget",
+            "pops": 400,
+            "checked": 2722,
+            "shots": 156,
+            "aliases": 461,
+            "first_alias": [
+              [
+                23,
+                23,
+                2,
+                -1
+              ],
+              [
+                22,
+                22,
+                2,
+                -1
+              ]
+            ],
+            "turn_expansions": 456,
+            "cap": 400,
+            "price_ns": null,
+            "closed_labels": 634,
+            "bin_m": 0.08
+          },
+          "ok": false
+        },
+        {
+          "start": [
+            24,
+            24,
+            2,
+            1
+          ],
+          "target": [
+            52,
+            36,
+            0,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 1186,
+            "tried": 16,
+            "atom_checks": 31,
+            "first_denials": [
+              {
+                "at": [
+                  24,
+                  24,
+                  1,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 1,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 1733312628,
+                "word": "-FFFFFFFFFFFF-FFFF"
+              },
+              {
+                "at": [
+                  24,
+                  24,
+                  2,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 0,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 1818822504,
+                "word": "FFFFFFFFFFFF--FFFFFFFFFFFFFFFF"
+              },
+              {
+                "at": [
+                  24,
+                  22,
+                  1,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 7,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 2157357672,
+                "word": "RRRR-FFFFFFFFFFFFFFFF-"
+              },
+              {
+                "at": [
+                  24,
+                  24,
+                  1,
+                  1
+                ],
+                "cmd": "-",
+                "atom": 1,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 2323647098,
+                "word": "--FFFF+FFFFFFFFFFFF-"
+              }
+            ],
+            "rejected": {
+              "obstacle": 16
+            },
+            "valid_tried": 0,
+            "prior_proposed": false
+          },
+          "method": "hybrid",
+          "hybrid": {
+            "used": true,
+            "status": "budget",
+            "pops": 400,
+            "checked": 1716,
+            "shots": 12,
+            "aliases": 480,
+            "first_alias": [
+              [
+                23,
+                23,
+                2,
+                -1
+              ],
+              [
+                22,
+                22,
+                2,
+                -1
+              ]
+            ],
+            "turn_expansions": 439,
+            "cap": 400,
+            "price_ns": null,
+            "closed_labels": 622,
+            "bin_m": 0.08
+          },
+          "ok": false
+        },
+        {
+          "start": [
+            24,
+            24,
+            2,
+            1
+          ],
+          "target": [
+            54,
+            0,
+            14,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 1490,
+            "tried": 16,
+            "atom_checks": 37,
+            "first_denials": [
+              {
+                "at": [
+                  24,
+                  24,
+                  1,
+                  1
+                ],
+                "cmd": "-",
+                "atom": 1,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 2554890070,
+                "word": "---FFFFFF-FFFFFFFFFFFFFFFFFF"
+              },
+              {
+                "at": [
+                  24,
+                  24,
+                  1,
+                  1
+                ],
+                "cmd": "-",
+                "atom": 1,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 2597645008,
+                "word": "--FFFFFF--FFFFFFFFFFFFFFFFFFFFFFFF"
+              },
+              {
+                "at": [
+                  24,
+                  24,
+                  1,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 1,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 2649667530,
+                "word": "-FF---FFFFFFFFFFFFFFFFFFFFFFFFFF"
+              },
+              {
+                "at": [
+                  24,
+                  24,
+                  2,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 0,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  32
+                ],
+                "ns": 2697056260,
+                "word": "FFF----FFFFFFFFFFFFFFFFFFFFFFFFFFF"
+              }
+            ],
+            "rejected": {
+              "obstacle": 16
+            },
+            "valid_tried": 0,
+            "prior_proposed": false
+          },
+          "method": "hybrid",
+          "hybrid": {
+            "used": true,
+            "status": "budget",
+            "pops": 400,
+            "checked": 1704,
+            "shots": 12,
+            "aliases": 495,
+            "first_alias": [
+              [
+                23,
+                23,
+                2,
+                -1
+              ],
+              [
+                22,
+                22,
+                2,
+                -1
+              ]
+            ],
+            "turn_expansions": 418,
+            "cap": 400,
+            "price_ns": null,
+            "closed_labels": 600,
+            "bin_m": 0.08
+          },
+          "ok": false
+        }
+      ],
+      "status": "hybrid_budget"
+    },
+    "plan": {
+      "task": "offset_opening",
+      "version": 2,
+      "start": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "goal": [
+        96,
+        0,
+        0,
+        null
+      ],
+      "ok": true,
+      "stats": {
+        "astar_pops": 10,
+        "searches": 2,
+        "connected": 6,
+        "hybrid_calls": 1
+      },
+      "failures": [
+        {
+          "start": [
+            18,
+            0,
+            0,
+            1
+          ],
+          "target": [
+            54,
+            0,
+            0,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 5,
+            "tried": 5,
+            "atom_checks": 57,
+            "first_denials": [
+              {
+                "at": [
+                  22,
+                  0,
+                  0,
+                  1
+                ],
+                "cmd": "F",
+                "atom": 4,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 1440000000,
+                "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+              },
+              {
+                "at": [
+                  22,
+                  0,
+                  8,
+                  -1
+                ],
+                "cmd": "R",
+                "atom": 12,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 5440000000,
+                "word": "++++++++RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR++++++++"
+              },
+              {
+                "at": [
+                  22,
+                  0,
+                  8,
+                  -1
+                ],
+                "cmd": "R",
+                "atom": 12,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 5440000000,
+                "word": "++++++++RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR--------"
+              },
+              {
+                "at": [
+                  22,
+                  0,
+                  8,
+                  -1
+                ],
+                "cmd": "R",
+                "atom": 12,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  -9
+                ],
+                "ns": 5440000000,
+                "word": "--------RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR++++++++"
+              }
+            ],
+            "rejected": {
+              "obstacle": 5
+            },
+            "valid_tried": 0,
+            "prior_proposed": false
+          },
+          "method": "hybrid",
+          "hybrid": {
+            "used": true,
+            "status": "budget",
+            "pops": 400,
+            "checked": 5525,
+            "shots": 258,
+            "aliases": 475,
+            "first_alias": [
+              [
+                18,
+                0,
+                0,
+                1
+              ],
+              [
+                19,
+                0,
+                0,
+                1
+              ]
+            ],
+            "turn_expansions": 427,
+            "cap": 400,
+            "price_ns": null,
+            "closed_labels": 613,
+            "bin_m": 0.08
+          },
+          "ok": false
+        }
+      ],
+      "status": "verified",
+      "word": "++FFFFFFFFFFFFFFFFFFFFF--RRRFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF+FFF---FFFFFFFFFFFFFFFFFFFFFFFF++",
+      "segments": [
+        {
+          "start": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "target": [
+            18,
+            21,
+            0,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 1392,
+            "tried": 2,
+            "atom_checks": 56,
+            "first_denials": [],
+            "rejected": {},
+            "valid_tried": 2,
+            "prior_proposed": false,
+            "word": "++FFFFFFFFFFFFFFFFFFFFF--RRR",
+            "cost_ns": 2307939382,
+            "margin": 0.25,
+            "legs": 2
+          },
+          "method": "primitives",
+          "hybrid": null,
+          "ok": true,
+          "word": "++FFFFFFFFFFFFFFFFFFFFF--RRR",
+          "end": [
+            18,
+            21,
+            0,
+            -1
+          ],
+          "ns": 2307939382,
+          "margin": 0.25
+        },
+        {
+          "start": [
+            18,
+            21,
+            0,
+            -1
+          ],
+          "target": [
+            36,
+            21,
+            0,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 5,
+            "tried": 1,
+            "atom_checks": 18,
+            "first_denials": [],
+            "rejected": {},
+            "valid_tried": 1,
+            "prior_proposed": false,
+            "word": "FFFFFFFFFFFFFFFFFF",
+            "cost_ns": 720000000,
+            "margin": 0.4,
+            "legs": 1
+          },
+          "method": "primitives",
+          "hybrid": null,
+          "ok": true,
+          "word": "FFFFFFFFFFFFFFFFFF",
+          "end": [
+            36,
+            21,
+            0,
+            1
+          ],
+          "ns": 720000000,
+          "margin": 0.4
+        },
+        {
+          "start": [
+            36,
+            21,
+            0,
+            1
+          ],
+          "target": [
+            72,
+            24,
+            0,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 1328,
+            "tried": 2,
+            "atom_checks": 36,
+            "first_denials": [
+              {
+                "at": [
+                  36,
+                  21,
+                  0,
+                  1
+                ],
+                "cmd": "+",
+                "atom": 0,
+                "reason": "obstacle",
+                "key": [
+                  35,
+                  10
+                ],
+                "ns": 2058662627,
+                "word": "+FFF-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+              }
+            ],
+            "rejected": {
+              "obstacle": 1
+            },
+            "valid_tried": 1,
+            "prior_proposed": false,
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF+FFF-",
+            "cost_ns": 2058662627,
+            "margin": 0.25,
+            "legs": 2
+          },
+          "method": "primitives",
+          "hybrid": null,
+          "ok": true,
+          "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF+FFF-",
+          "end": [
+            72,
+            24,
+            0,
+            1
+          ],
+          "ns": 2058662627,
+          "margin": 0.25
+        },
+        {
+          "start": [
+            72,
+            24,
+            0,
+            1
+          ],
+          "target": [
+            96,
+            0,
+            0,
+            null
+          ],
+          "version": 2,
+          "cluster": {
+            "generated": 8,
+            "tried": 1,
+            "atom_checks": 28,
+            "first_denials": [],
+            "rejected": {},
+            "valid_tried": 1,
+            "prior_proposed": false,
+            "word": "--FFFFFFFFFFFFFFFFFFFFFFFF++",
+            "cost_ns": 2357645008,
+            "margin": 0.25,
+            "legs": 1
+          },
+          "method": "primitives",
+          "hybrid": null,
+          "ok": true,
+          "word": "--FFFFFFFFFFFFFFFFFFFFFFFF++",
+          "end": [
+            96,
+            0,
+            0,
+            1
+          ],
+          "ns": 2357645008,
+          "margin": 0.25
+        }
+      ],
+      "waypoints": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          18,
+          21,
+          0,
+          -1
+        ],
+        [
+          36,
+          21,
+          0,
+          1
+        ],
+        [
+          72,
+          24,
+          0,
+          1
+        ],
+        [
+          96,
+          0,
+          0,
+          1
+        ]
+      ],
+      "ns": 7444247017,
+      "margin": 0.25,
+      "prior_checks": 0,
+      "end": [
+        96,
+        0,
+        0,
+        1
+      ]
+    },
+    "graph": {
+      "version": 2,
+      "direct": 9861,
+      "sites": 24,
+      "poses": 208,
+      "unvisited_sites": 21,
+      "passage_sites": 3,
+      "good_arcs": 5,
+      "rejected_arcs": 1,
+      "changes": {
+        "withdrawn": 3,
+        "rechecked": 1
+      }
+    },
+    "uniform_graph": {
+      "version": 2,
+      "direct": 9861,
+      "sites": 21,
+      "poses": 202,
+      "unvisited_sites": 18,
+      "passage_sites": 0,
+      "good_arcs": 5,
+      "rejected_arcs": 5,
+      "changes": {}
+    },
+    "feedback": [
+      {
+        "start": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "target": [
+          24,
+          0,
+          0,
+          null
+        ],
+        "old_version": 1,
+        "status": "withdrawn",
+        "check": {
+          "ok": false,
+          "at": [
+            22,
+            0,
+            0,
+            1
+          ],
+          "index": 22,
+          "cmd": "F",
+          "reason": "obstacle",
+          "key": [
+            35,
+            -9
+          ]
+        }
+      },
+      {
+        "start": [
+          24,
+          0,
+          0,
+          1
+        ],
+        "target": [
+          48,
+          0,
+          0,
+          null
+        ],
+        "old_version": 1,
+        "status": "withdrawn",
+        "check": {
+          "ok": false,
+          "at": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "index": 0,
+          "cmd": "F",
+          "reason": "obstacle",
+          "key": [
+            35,
+            -9
+          ]
+        }
+      },
+      {
+        "start": [
+          48,
+          0,
+          0,
+          1
+        ],
+        "target": [
+          72,
+          0,
+          0,
+          null
+        ],
+        "old_version": 1,
+        "status": "withdrawn",
+        "check": {
+          "ok": false,
+          "at": [
+            48,
+            0,
+            0,
+            1
+          ],
+          "index": 0,
+          "cmd": "F",
+          "reason": "obstacle",
+          "key": [
+            36,
+            -9
+          ]
+        }
+      },
+      {
+        "start": [
+          72,
+          0,
+          0,
+          1
+        ],
+        "target": [
+          96,
+          0,
+          0,
+          null
+        ],
+        "old_version": 1,
+        "status": "rechecked",
+        "check": {
+          "ok": true,
+          "end": [
+            96,
+            0,
+            0,
+            1
+          ],
+          "ns": 960000000,
+          "margin": 0.4,
+          "prior_checks": 0
+        }
+      }
+    ],
+    "portals": [
+      [
+        18,
+        21
+      ],
+      [
+        36,
+        21
+      ],
+      [
+        54,
+        21
+      ]
+    ],
+    "wall_boxes": [
+      [
+        35,
+        -18,
+        37,
+        10
+      ],
+      [
+        35,
+        32,
+        37,
+        50
+      ]
+    ],
+    "unvisited": [
+      [
+        -13,
+        24
+      ],
+      [
+        -13,
+        38
+      ],
+      [
+        0,
+        24
+      ],
+      [
+        0,
+        36
+      ],
+      [
+        18,
+        21
+      ],
+      [
+        20,
+        36
+      ],
+      [
+        24,
+        24
+      ],
+      [
+        36,
+        21
+      ],
+      [
+        48,
+        24
+      ],
+      [
+        52,
+        36
+      ],
+      [
+        54,
+        0
+      ],
+      [
+        54,
+        21
+      ],
+      [
+        72,
+        0
+      ],
+      [
+        72,
+        24
+      ],
+      [
+        72,
+        36
+      ],
+      [
+        96,
+        0
+      ],
+      [
+        96,
+        24
+      ],
+      [
+        96,
+        36
+      ],
+      [
+        108,
+        0
+      ],
+      [
+        108,
+        24
+      ],
+      [
+        108,
+        38
+      ]
+    ]
+  },
+  "hybrid": {
+    "task": "both_axial_options_low",
+    "version": 1,
+    "start": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "goal": [
+      24,
+      0,
+      0,
+      null
+    ],
+    "ok": true,
+    "stats": {
+      "astar_pops": 1,
+      "searches": 1,
+      "connected": 1,
+      "hybrid_calls": 1
+    },
+    "failures": [],
+    "status": "verified",
+    "word": "FF+FFFFFFFFFFF+++RRRRRRRRRRR----",
+    "segments": [
+      {
+        "start": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "target": [
+          24,
+          0,
+          0,
+          null
+        ],
+        "version": 1,
+        "cluster": {
+          "generated": 5,
+          "tried": 5,
+          "atom_checks": 92,
+          "first_denials": [
+            {
+              "at": [
+                11,
+                0,
+                0,
+                1
+              ],
+              "cmd": "F",
+              "atom": 11,
+              "reason": "direction",
+              "key": [
+                24,
+                0,
+                0,
+                0.1,
+                50
+              ],
+              "ns": 960000000,
+              "word": "FFFFFFFFFFFFFFFFFFFFFFFF"
+            },
+            {
+              "at": [
+                11,
+                0,
+                8,
+                -1
+              ],
+              "cmd": "R",
+              "atom": 19,
+              "reason": "direction",
+              "key": [
+                0,
+                0,
+                4,
+                0.1,
+                50
+              ],
+              "ns": 4960000000,
+              "word": "++++++++RRRRRRRRRRRRRRRRRRRRRRRR++++++++"
+            },
+            {
+              "at": [
+                11,
+                0,
+                8,
+                -1
+              ],
+              "cmd": "R",
+              "atom": 19,
+              "reason": "direction",
+              "key": [
+                0,
+                0,
+                4,
+                0.1,
+                50
+              ],
+              "ns": 4960000000,
+              "word": "++++++++RRRRRRRRRRRRRRRRRRRRRRRR--------"
+            },
+            {
+              "at": [
+                11,
+                0,
+                8,
+                -1
+              ],
+              "cmd": "R",
+              "atom": 19,
+              "reason": "direction",
+              "key": [
+                0,
+                0,
+                4,
+                0.1,
+                50
+              ],
+              "ns": 4960000000,
+              "word": "--------RRRRRRRRRRRRRRRRRRRRRRRR++++++++"
+            }
+          ],
+          "rejected": {
+            "direction": 5
+          },
+          "valid_tried": 0,
+          "prior_proposed": false
+        },
+        "method": "hybrid",
+        "hybrid": {
+          "used": true,
+          "status": "shot",
+          "pops": 176,
+          "checked": 4192,
+          "shots": 182,
+          "aliases": 183,
+          "first_alias": [
+            [
+              2,
+              0,
+              0,
+              1
+            ],
+            [
+              3,
+              0,
+              0,
+              1
+            ]
+          ],
+          "turn_expansions": 231,
+          "cap": 400,
+          "price_ns": 3503869909,
+          "closed_labels": 327,
+          "bin_m": 0.08
+        },
+        "ok": true,
+        "word": "FF+FFFFFFFFFFF+++RRRRRRRRRRR----",
+        "end": [
+          24,
+          0,
+          0,
+          -1
+        ],
+        "ns": 3503869909,
+        "margin": 0.25
+      }
+    ],
+    "waypoints": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        24,
+        0,
+        0,
+        -1
+      ]
+    ],
+    "ns": 3503869909,
+    "margin": 0.25,
+    "prior_checks": 0,
+    "end": [
+      24,
+      0,
+      0,
+      -1
+    ]
+  },
+  "exploration": {
+    "pair": [
+      {
+        "before": {
+          "task": "rolling_observation",
+          "parent": 0,
+          "version": 1,
+          "ns": 0,
+          "root": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "seen": 6561,
+          "direct": 6561,
+          "veto": 0,
+          "scored": 6561
+        },
+        "decision": {
+          "task": "rolling_observation",
+          "version": 1,
+          "root": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "policy": "pair",
+          "observed": 6561,
+          "budget_ns": 15000000000,
+          "sense_ns": 100000000,
+          "candidates": [
+            {
+              "goal": [
+                -24,
+                0,
+                8,
+                null
+              ],
+              "end": [
+                -24,
+                0,
+                8,
+                1
+              ],
+              "gain": 73,
+              "ns": 3060000000,
+              "predicted_union": 73,
+              "total_ns": 3060000000,
+              "score": 23.856209150326798,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                -24,
+                0,
+                0,
+                null
+              ],
+              "end": [
+                -24,
+                0,
+                0,
+                -1
+              ],
+              "gain": 73,
+              "ns": 1060000000,
+              "predicted_union": 73,
+              "total_ns": 1060000000,
+              "score": 68.86792452830188,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                -24,
+                12,
+                null
+              ],
+              "end": [
+                0,
+                -24,
+                12,
+                1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 35.43689320388349,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                -24,
+                4,
+                null
+              ],
+              "end": [
+                0,
+                -24,
+                4,
+                -1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 35.43689320388349,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                24,
+                4,
+                null
+              ],
+              "end": [
+                0,
+                24,
+                4,
+                1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 35.43689320388349,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                24,
+                12,
+                null
+              ],
+              "end": [
+                0,
+                24,
+                12,
+                -1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 35.43689320388349,
+              "next_goal": null
+            }
+          ],
+          "failures": [],
+          "continuation_trials": 24,
+          "status": "selected",
+          "choice": {
+            "goal": [
+              -24,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              -24,
+              0,
+              0,
+              -1
+            ],
+            "gain": 73,
+            "ns": 1060000000,
+            "predicted_union": 73,
+            "total_ns": 1060000000,
+            "score": 68.86792452830188,
+            "next_goal": null
+          },
+          "plan": {
+            "task": "rolling_observation",
+            "version": 1,
+            "start": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "goal": [
+              -24,
+              0,
+              0,
+              null
+            ],
+            "ok": true,
+            "stats": {
+              "astar_pops": 1,
+              "searches": 1,
+              "connected": 1,
+              "hybrid_calls": 0
+            },
+            "failures": [],
+            "status": "verified",
+            "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+            "segments": [
+              {
+                "start": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "target": [
+                  -24,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 1,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+                "end": [
+                  -24,
+                  0,
+                  0,
+                  -1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              }
+            ],
+            "waypoints": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                -24,
+                0,
+                0,
+                -1
+              ]
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0,
+            "end": [
+              -24,
+              0,
+              0,
+              -1
+            ]
+          }
+        },
+        "graph": {
+          "version": 1,
+          "direct": 6561,
+          "sites": 9,
+          "poses": 144,
+          "unvisited_sites": 8,
+          "passage_sites": 0,
+          "good_arcs": 34,
+          "rejected_arcs": 0,
+          "changes": {}
+        },
+        "executed_in_fixture": "RRRRRRRRRRRRRRRRRRRRRRRR",
+        "after": {
+          "task": "rolling_observation",
+          "parent": 1,
+          "version": 2,
+          "ns": 1060000000,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "seen": 7452,
+          "direct": 7371,
+          "veto": 81,
+          "scored": 7371
+        },
+        "newly_seen": 891
+      },
+      {
+        "before": {
+          "task": "rolling_observation",
+          "parent": 1,
+          "version": 2,
+          "ns": 1060000000,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "seen": 7452,
+          "direct": 7371,
+          "veto": 81,
+          "scored": 7371
+        },
+        "decision": {
+          "task": "rolling_observation",
+          "version": 2,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "policy": "pair",
+          "observed": 7452,
+          "budget_ns": 15000000000,
+          "sense_ns": 100000000,
+          "candidates": [
+            {
+              "goal": [
+                24,
+                0,
+                0,
+                null
+              ],
+              "end": [
+                24,
+                0,
+                0,
+                1
+              ],
+              "gain": 73,
+              "ns": 2020000000,
+              "predicted_union": 73,
+              "total_ns": 2020000000,
+              "score": 36.13861386138614,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                0,
+                8,
+                null
+              ],
+              "end": [
+                24,
+                0,
+                8,
+                -1
+              ],
+              "gain": 73,
+              "ns": 4020000000,
+              "predicted_union": 73,
+              "total_ns": 4020000000,
+              "score": 18.1592039800995,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                -24,
+                15,
+                null
+              ],
+              "end": [
+                24,
+                -24,
+                15,
+                1
+              ],
+              "gain": 64,
+              "ns": 3122477773,
+              "predicted_union": 64,
+              "total_ns": 3122477773,
+              "score": 20.496543018946895,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                -24,
+                7,
+                null
+              ],
+              "end": [
+                24,
+                -24,
+                7,
+                -1
+              ],
+              "gain": 64,
+              "ns": 4712812243,
+              "predicted_union": 114,
+              "total_ns": 7477645008,
+              "score": 15.245441563224313,
+              "next_goal": [
+                24,
+                0,
+                0,
+                null
+              ],
+              "next_word": "---FFFFFFFFFFFFFFFFFFFFFFFF----"
+            },
+            {
+              "goal": [
+                24,
+                24,
+                1,
+                null
+              ],
+              "end": [
+                24,
+                24,
+                1,
+                1
+              ],
+              "gain": 64,
+              "ns": 3122477773,
+              "predicted_union": 64,
+              "total_ns": 3122477773,
+              "score": 20.496543018946895,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                24,
+                9,
+                null
+              ],
+              "end": [
+                24,
+                24,
+                9,
+                -1
+              ],
+              "gain": 64,
+              "ns": 4712812243,
+              "predicted_union": 114,
+              "total_ns": 7477645008,
+              "score": 15.245441563224313,
+              "next_goal": [
+                24,
+                0,
+                0,
+                null
+              ],
+              "next_word": "+++FFFFFFFFFFFFFFFFFFFFFFFF++++"
+            }
+          ],
+          "failures": [],
+          "continuation_trials": 24,
+          "status": "selected",
+          "choice": {
+            "goal": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "gain": 73,
+            "ns": 2020000000,
+            "predicted_union": 73,
+            "total_ns": 2020000000,
+            "score": 36.13861386138614,
+            "next_goal": null
+          },
+          "plan": {
+            "task": "rolling_observation",
+            "version": 2,
+            "start": [
+              -24,
+              0,
+              0,
+              -1
+            ],
+            "goal": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "ok": true,
+            "stats": {
+              "astar_pops": 2,
+              "searches": 1,
+              "connected": 2,
+              "hybrid_calls": 0
+            },
+            "failures": [],
+            "status": "verified",
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+            "segments": [
+              {
+                "start": [
+                  -24,
+                  0,
+                  0,
+                  -1
+                ],
+                "target": [
+                  0,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 2,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                "end": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              },
+              {
+                "start": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "target": [
+                  24,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 2,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                "end": [
+                  24,
+                  0,
+                  0,
+                  1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              }
+            ],
+            "waypoints": [
+              [
+                -24,
+                0,
+                0,
+                -1
+              ],
+              [
+                0,
+                0,
+                0,
+                1
+              ],
+              [
+                24,
+                0,
+                0,
+                1
+              ]
+            ],
+            "ns": 1920000000,
+            "margin": 0.4,
+            "prior_checks": 0,
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        "graph": {
+          "version": 2,
+          "direct": 7371,
+          "sites": 12,
+          "poses": 156,
+          "unvisited_sites": 9,
+          "passage_sites": 0,
+          "good_arcs": 42,
+          "rejected_arcs": 0,
+          "changes": {
+            "rechecked": 34
+          }
+        },
+        "executed_in_fixture": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        "after": {
+          "task": "rolling_observation",
+          "parent": 2,
+          "version": 3,
+          "ns": 3080000000,
+          "root": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "seen": 9396,
+          "direct": 9315,
+          "veto": 81,
+          "scored": 9315
+        },
+        "newly_seen": 1944
+      }
+    ],
+    "gain": [
+      {
+        "before": {
+          "task": "rolling_observation",
+          "parent": 0,
+          "version": 1,
+          "ns": 0,
+          "root": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "seen": 6561,
+          "direct": 6561,
+          "veto": 0,
+          "scored": 6561
+        },
+        "decision": {
+          "task": "rolling_observation",
+          "version": 1,
+          "root": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "policy": "gain",
+          "observed": 6561,
+          "budget_ns": 15000000000,
+          "sense_ns": 100000000,
+          "candidates": [
+            {
+              "goal": [
+                -24,
+                0,
+                8,
+                null
+              ],
+              "end": [
+                -24,
+                0,
+                8,
+                1
+              ],
+              "gain": 73,
+              "ns": 3060000000,
+              "predicted_union": 73,
+              "total_ns": 3060000000,
+              "score": 73,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                -24,
+                0,
+                0,
+                null
+              ],
+              "end": [
+                -24,
+                0,
+                0,
+                -1
+              ],
+              "gain": 73,
+              "ns": 1060000000,
+              "predicted_union": 73,
+              "total_ns": 1060000000,
+              "score": 73,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                -24,
+                12,
+                null
+              ],
+              "end": [
+                0,
+                -24,
+                12,
+                1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 73,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                -24,
+                4,
+                null
+              ],
+              "end": [
+                0,
+                -24,
+                4,
+                -1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 73,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                24,
+                4,
+                null
+              ],
+              "end": [
+                0,
+                24,
+                4,
+                1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 73,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                24,
+                12,
+                null
+              ],
+              "end": [
+                0,
+                24,
+                12,
+                -1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 73,
+              "next_goal": null
+            }
+          ],
+          "failures": [],
+          "continuation_trials": 0,
+          "status": "selected",
+          "choice": {
+            "goal": [
+              -24,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              -24,
+              0,
+              0,
+              -1
+            ],
+            "gain": 73,
+            "ns": 1060000000,
+            "predicted_union": 73,
+            "total_ns": 1060000000,
+            "score": 73,
+            "next_goal": null
+          },
+          "plan": {
+            "task": "rolling_observation",
+            "version": 1,
+            "start": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "goal": [
+              -24,
+              0,
+              0,
+              null
+            ],
+            "ok": true,
+            "stats": {
+              "astar_pops": 1,
+              "searches": 1,
+              "connected": 1,
+              "hybrid_calls": 0
+            },
+            "failures": [],
+            "status": "verified",
+            "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+            "segments": [
+              {
+                "start": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "target": [
+                  -24,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 1,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+                "end": [
+                  -24,
+                  0,
+                  0,
+                  -1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              }
+            ],
+            "waypoints": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                -24,
+                0,
+                0,
+                -1
+              ]
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0,
+            "end": [
+              -24,
+              0,
+              0,
+              -1
+            ]
+          }
+        },
+        "graph": {
+          "version": 1,
+          "direct": 6561,
+          "sites": 9,
+          "poses": 144,
+          "unvisited_sites": 8,
+          "passage_sites": 0,
+          "good_arcs": 6,
+          "rejected_arcs": 0,
+          "changes": {}
+        },
+        "executed_in_fixture": "RRRRRRRRRRRRRRRRRRRRRRRR",
+        "after": {
+          "task": "rolling_observation",
+          "parent": 1,
+          "version": 2,
+          "ns": 1060000000,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "seen": 7452,
+          "direct": 7371,
+          "veto": 81,
+          "scored": 7371
+        },
+        "newly_seen": 891
+      },
+      {
+        "before": {
+          "task": "rolling_observation",
+          "parent": 1,
+          "version": 2,
+          "ns": 1060000000,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "seen": 7452,
+          "direct": 7371,
+          "veto": 81,
+          "scored": 7371
+        },
+        "decision": {
+          "task": "rolling_observation",
+          "version": 2,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "policy": "gain",
+          "observed": 7452,
+          "budget_ns": 15000000000,
+          "sense_ns": 100000000,
+          "candidates": [
+            {
+              "goal": [
+                24,
+                0,
+                0,
+                null
+              ],
+              "end": [
+                24,
+                0,
+                0,
+                1
+              ],
+              "gain": 73,
+              "ns": 2020000000,
+              "predicted_union": 73,
+              "total_ns": 2020000000,
+              "score": 73,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                0,
+                8,
+                null
+              ],
+              "end": [
+                24,
+                0,
+                8,
+                -1
+              ],
+              "gain": 73,
+              "ns": 4020000000,
+              "predicted_union": 73,
+              "total_ns": 4020000000,
+              "score": 73,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                -24,
+                15,
+                null
+              ],
+              "end": [
+                24,
+                -24,
+                15,
+                1
+              ],
+              "gain": 64,
+              "ns": 3122477773,
+              "predicted_union": 64,
+              "total_ns": 3122477773,
+              "score": 64,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                -24,
+                7,
+                null
+              ],
+              "end": [
+                24,
+                -24,
+                7,
+                -1
+              ],
+              "gain": 64,
+              "ns": 4712812243,
+              "predicted_union": 64,
+              "total_ns": 4712812243,
+              "score": 64,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                24,
+                1,
+                null
+              ],
+              "end": [
+                24,
+                24,
+                1,
+                1
+              ],
+              "gain": 64,
+              "ns": 3122477773,
+              "predicted_union": 64,
+              "total_ns": 3122477773,
+              "score": 64,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                24,
+                9,
+                null
+              ],
+              "end": [
+                24,
+                24,
+                9,
+                -1
+              ],
+              "gain": 64,
+              "ns": 4712812243,
+              "predicted_union": 64,
+              "total_ns": 4712812243,
+              "score": 64,
+              "next_goal": null
+            }
+          ],
+          "failures": [],
+          "continuation_trials": 0,
+          "status": "selected",
+          "choice": {
+            "goal": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "gain": 73,
+            "ns": 2020000000,
+            "predicted_union": 73,
+            "total_ns": 2020000000,
+            "score": 73,
+            "next_goal": null
+          },
+          "plan": {
+            "task": "rolling_observation",
+            "version": 2,
+            "start": [
+              -24,
+              0,
+              0,
+              -1
+            ],
+            "goal": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "ok": true,
+            "stats": {
+              "astar_pops": 2,
+              "searches": 1,
+              "connected": 2,
+              "hybrid_calls": 0
+            },
+            "failures": [],
+            "status": "verified",
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+            "segments": [
+              {
+                "start": [
+                  -24,
+                  0,
+                  0,
+                  -1
+                ],
+                "target": [
+                  0,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 2,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                "end": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              },
+              {
+                "start": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "target": [
+                  24,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 2,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                "end": [
+                  24,
+                  0,
+                  0,
+                  1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              }
+            ],
+            "waypoints": [
+              [
+                -24,
+                0,
+                0,
+                -1
+              ],
+              [
+                0,
+                0,
+                0,
+                1
+              ],
+              [
+                24,
+                0,
+                0,
+                1
+              ]
+            ],
+            "ns": 1920000000,
+            "margin": 0.4,
+            "prior_checks": 0,
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        "graph": {
+          "version": 2,
+          "direct": 7371,
+          "sites": 12,
+          "poses": 156,
+          "unvisited_sites": 9,
+          "passage_sites": 0,
+          "good_arcs": 10,
+          "rejected_arcs": 0,
+          "changes": {
+            "rechecked": 6
+          }
+        },
+        "executed_in_fixture": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        "after": {
+          "task": "rolling_observation",
+          "parent": 2,
+          "version": 3,
+          "ns": 3080000000,
+          "root": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "seen": 9396,
+          "direct": 9315,
+          "veto": 81,
+          "scored": 9315
+        },
+        "newly_seen": 1944
+      }
+    ],
+    "rate": [
+      {
+        "before": {
+          "task": "rolling_observation",
+          "parent": 0,
+          "version": 1,
+          "ns": 0,
+          "root": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "seen": 6561,
+          "direct": 6561,
+          "veto": 0,
+          "scored": 6561
+        },
+        "decision": {
+          "task": "rolling_observation",
+          "version": 1,
+          "root": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "policy": "rate",
+          "observed": 6561,
+          "budget_ns": 15000000000,
+          "sense_ns": 100000000,
+          "candidates": [
+            {
+              "goal": [
+                -24,
+                0,
+                8,
+                null
+              ],
+              "end": [
+                -24,
+                0,
+                8,
+                1
+              ],
+              "gain": 73,
+              "ns": 3060000000,
+              "predicted_union": 73,
+              "total_ns": 3060000000,
+              "score": 23.856209150326798,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                -24,
+                0,
+                0,
+                null
+              ],
+              "end": [
+                -24,
+                0,
+                0,
+                -1
+              ],
+              "gain": 73,
+              "ns": 1060000000,
+              "predicted_union": 73,
+              "total_ns": 1060000000,
+              "score": 68.86792452830188,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                -24,
+                12,
+                null
+              ],
+              "end": [
+                0,
+                -24,
+                12,
+                1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 35.43689320388349,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                -24,
+                4,
+                null
+              ],
+              "end": [
+                0,
+                -24,
+                4,
+                -1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 35.43689320388349,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                24,
+                4,
+                null
+              ],
+              "end": [
+                0,
+                24,
+                4,
+                1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 35.43689320388349,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                0,
+                24,
+                12,
+                null
+              ],
+              "end": [
+                0,
+                24,
+                12,
+                -1
+              ],
+              "gain": 73,
+              "ns": 2060000000,
+              "predicted_union": 73,
+              "total_ns": 2060000000,
+              "score": 35.43689320388349,
+              "next_goal": null
+            }
+          ],
+          "failures": [],
+          "continuation_trials": 0,
+          "status": "selected",
+          "choice": {
+            "goal": [
+              -24,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              -24,
+              0,
+              0,
+              -1
+            ],
+            "gain": 73,
+            "ns": 1060000000,
+            "predicted_union": 73,
+            "total_ns": 1060000000,
+            "score": 68.86792452830188,
+            "next_goal": null
+          },
+          "plan": {
+            "task": "rolling_observation",
+            "version": 1,
+            "start": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "goal": [
+              -24,
+              0,
+              0,
+              null
+            ],
+            "ok": true,
+            "stats": {
+              "astar_pops": 1,
+              "searches": 1,
+              "connected": 1,
+              "hybrid_calls": 0
+            },
+            "failures": [],
+            "status": "verified",
+            "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+            "segments": [
+              {
+                "start": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "target": [
+                  -24,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 1,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+                "end": [
+                  -24,
+                  0,
+                  0,
+                  -1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              }
+            ],
+            "waypoints": [
+              [
+                0,
+                0,
+                0,
+                0
+              ],
+              [
+                -24,
+                0,
+                0,
+                -1
+              ]
+            ],
+            "ns": 960000000,
+            "margin": 0.4,
+            "prior_checks": 0,
+            "end": [
+              -24,
+              0,
+              0,
+              -1
+            ]
+          }
+        },
+        "graph": {
+          "version": 1,
+          "direct": 6561,
+          "sites": 9,
+          "poses": 144,
+          "unvisited_sites": 8,
+          "passage_sites": 0,
+          "good_arcs": 6,
+          "rejected_arcs": 0,
+          "changes": {}
+        },
+        "executed_in_fixture": "RRRRRRRRRRRRRRRRRRRRRRRR",
+        "after": {
+          "task": "rolling_observation",
+          "parent": 1,
+          "version": 2,
+          "ns": 1060000000,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "seen": 7452,
+          "direct": 7371,
+          "veto": 81,
+          "scored": 7371
+        },
+        "newly_seen": 891
+      },
+      {
+        "before": {
+          "task": "rolling_observation",
+          "parent": 1,
+          "version": 2,
+          "ns": 1060000000,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "seen": 7452,
+          "direct": 7371,
+          "veto": 81,
+          "scored": 7371
+        },
+        "decision": {
+          "task": "rolling_observation",
+          "version": 2,
+          "root": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "policy": "rate",
+          "observed": 7452,
+          "budget_ns": 15000000000,
+          "sense_ns": 100000000,
+          "candidates": [
+            {
+              "goal": [
+                24,
+                0,
+                0,
+                null
+              ],
+              "end": [
+                24,
+                0,
+                0,
+                1
+              ],
+              "gain": 73,
+              "ns": 2020000000,
+              "predicted_union": 73,
+              "total_ns": 2020000000,
+              "score": 36.13861386138614,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                0,
+                8,
+                null
+              ],
+              "end": [
+                24,
+                0,
+                8,
+                -1
+              ],
+              "gain": 73,
+              "ns": 4020000000,
+              "predicted_union": 73,
+              "total_ns": 4020000000,
+              "score": 18.1592039800995,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                -24,
+                15,
+                null
+              ],
+              "end": [
+                24,
+                -24,
+                15,
+                1
+              ],
+              "gain": 64,
+              "ns": 3122477773,
+              "predicted_union": 64,
+              "total_ns": 3122477773,
+              "score": 20.496543018946895,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                -24,
+                7,
+                null
+              ],
+              "end": [
+                24,
+                -24,
+                7,
+                -1
+              ],
+              "gain": 64,
+              "ns": 4712812243,
+              "predicted_union": 64,
+              "total_ns": 4712812243,
+              "score": 13.580002066719295,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                24,
+                1,
+                null
+              ],
+              "end": [
+                24,
+                24,
+                1,
+                1
+              ],
+              "gain": 64,
+              "ns": 3122477773,
+              "predicted_union": 64,
+              "total_ns": 3122477773,
+              "score": 20.496543018946895,
+              "next_goal": null
+            },
+            {
+              "goal": [
+                24,
+                24,
+                9,
+                null
+              ],
+              "end": [
+                24,
+                24,
+                9,
+                -1
+              ],
+              "gain": 64,
+              "ns": 4712812243,
+              "predicted_union": 64,
+              "total_ns": 4712812243,
+              "score": 13.580002066719295,
+              "next_goal": null
+            }
+          ],
+          "failures": [],
+          "continuation_trials": 0,
+          "status": "selected",
+          "choice": {
+            "goal": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "gain": 73,
+            "ns": 2020000000,
+            "predicted_union": 73,
+            "total_ns": 2020000000,
+            "score": 36.13861386138614,
+            "next_goal": null
+          },
+          "plan": {
+            "task": "rolling_observation",
+            "version": 2,
+            "start": [
+              -24,
+              0,
+              0,
+              -1
+            ],
+            "goal": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "ok": true,
+            "stats": {
+              "astar_pops": 2,
+              "searches": 1,
+              "connected": 2,
+              "hybrid_calls": 0
+            },
+            "failures": [],
+            "status": "verified",
+            "word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+            "segments": [
+              {
+                "start": [
+                  -24,
+                  0,
+                  0,
+                  -1
+                ],
+                "target": [
+                  0,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 2,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                "end": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              },
+              {
+                "start": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "target": [
+                  24,
+                  0,
+                  0,
+                  null
+                ],
+                "version": 2,
+                "cluster": {
+                  "generated": 5,
+                  "tried": 1,
+                  "atom_checks": 24,
+                  "first_denials": [],
+                  "rejected": {},
+                  "valid_tried": 1,
+                  "prior_proposed": false,
+                  "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                  "cost_ns": 960000000,
+                  "margin": 0.4,
+                  "legs": 1
+                },
+                "method": "primitives",
+                "hybrid": null,
+                "ok": true,
+                "word": "FFFFFFFFFFFFFFFFFFFFFFFF",
+                "end": [
+                  24,
+                  0,
+                  0,
+                  1
+                ],
+                "ns": 960000000,
+                "margin": 0.4
+              }
+            ],
+            "waypoints": [
+              [
+                -24,
+                0,
+                0,
+                -1
+              ],
+              [
+                0,
+                0,
+                0,
+                1
+              ],
+              [
+                24,
+                0,
+                0,
+                1
+              ]
+            ],
+            "ns": 1920000000,
+            "margin": 0.4,
+            "prior_checks": 0,
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        "graph": {
+          "version": 2,
+          "direct": 7371,
+          "sites": 12,
+          "poses": 156,
+          "unvisited_sites": 9,
+          "passage_sites": 0,
+          "good_arcs": 10,
+          "rejected_arcs": 0,
+          "changes": {
+            "rechecked": 6
+          }
+        },
+        "executed_in_fixture": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        "after": {
+          "task": "rolling_observation",
+          "parent": 2,
+          "version": 3,
+          "ns": 3080000000,
+          "root": [
+            24,
+            0,
+            0,
+            1
+          ],
+          "seen": 9396,
+          "direct": 9315,
+          "veto": 81,
+          "scored": 9315
+        },
+        "newly_seen": 1944
+      }
+    ]
+  },
+  "no_wall": [
+    {
+      "before": {
+        "task": "rolling_observation",
+        "parent": 0,
+        "version": 1,
+        "ns": 0,
+        "root": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "seen": 6561,
+        "direct": 6561,
+        "veto": 0,
+        "scored": 6561
+      },
+      "decision": {
+        "task": "rolling_observation",
+        "version": 1,
+        "root": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "policy": "pair",
+        "observed": 6561,
+        "budget_ns": 15000000000,
+        "sense_ns": 100000000,
+        "candidates": [
+          {
+            "goal": [
+              -24,
+              0,
+              8,
+              null
+            ],
+            "end": [
+              -24,
+              0,
+              8,
+              1
+            ],
+            "gain": 73,
+            "ns": 3060000000,
+            "predicted_union": 73,
+            "total_ns": 3060000000,
+            "score": 23.856209150326798,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              -24,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              -24,
+              0,
+              0,
+              -1
+            ],
+            "gain": 73,
+            "ns": 1060000000,
+            "predicted_union": 73,
+            "total_ns": 1060000000,
+            "score": 68.86792452830188,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              0,
+              -24,
+              12,
+              null
+            ],
+            "end": [
+              0,
+              -24,
+              12,
+              1
+            ],
+            "gain": 73,
+            "ns": 2060000000,
+            "predicted_union": 73,
+            "total_ns": 2060000000,
+            "score": 35.43689320388349,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              0,
+              -24,
+              4,
+              null
+            ],
+            "end": [
+              0,
+              -24,
+              4,
+              -1
+            ],
+            "gain": 73,
+            "ns": 2060000000,
+            "predicted_union": 73,
+            "total_ns": 2060000000,
+            "score": 35.43689320388349,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              0,
+              24,
+              4,
+              null
+            ],
+            "end": [
+              0,
+              24,
+              4,
+              1
+            ],
+            "gain": 73,
+            "ns": 2060000000,
+            "predicted_union": 73,
+            "total_ns": 2060000000,
+            "score": 35.43689320388349,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              0,
+              24,
+              12,
+              null
+            ],
+            "end": [
+              0,
+              24,
+              12,
+              -1
+            ],
+            "gain": 73,
+            "ns": 2060000000,
+            "predicted_union": 73,
+            "total_ns": 2060000000,
+            "score": 35.43689320388349,
+            "next_goal": null
+          }
+        ],
+        "failures": [],
+        "continuation_trials": 24,
+        "status": "selected",
+        "choice": {
+          "goal": [
+            -24,
+            0,
+            0,
+            null
+          ],
+          "end": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "gain": 73,
+          "ns": 1060000000,
+          "predicted_union": 73,
+          "total_ns": 1060000000,
+          "score": 68.86792452830188,
+          "next_goal": null
+        },
+        "plan": {
+          "task": "rolling_observation",
+          "version": 1,
+          "start": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "goal": [
+            -24,
+            0,
+            0,
+            null
+          ],
+          "ok": true,
+          "stats": {
+            "astar_pops": 1,
+            "searches": 1,
+            "connected": 1,
+            "hybrid_calls": 0
+          },
+          "failures": [],
+          "status": "verified",
+          "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+          "segments": [
+            {
+              "start": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "target": [
+                -24,
+                0,
+                0,
+                null
+              ],
+              "version": 1,
+              "cluster": {
+                "generated": 5,
+                "tried": 1,
+                "atom_checks": 24,
+                "first_denials": [],
+                "rejected": {},
+                "valid_tried": 1,
+                "prior_proposed": false,
+                "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+                "cost_ns": 960000000,
+                "margin": 0.4,
+                "legs": 1
+              },
+              "method": "primitives",
+              "hybrid": null,
+              "ok": true,
+              "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+              "end": [
+                -24,
+                0,
+                0,
+                -1
+              ],
+              "ns": 960000000,
+              "margin": 0.4
+            }
+          ],
+          "waypoints": [
+            [
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              -24,
+              0,
+              0,
+              -1
+            ]
+          ],
+          "ns": 960000000,
+          "margin": 0.4,
+          "prior_checks": 0,
+          "end": [
+            -24,
+            0,
+            0,
+            -1
+          ]
+        }
+      },
+      "graph": {
+        "version": 1,
+        "direct": 6561,
+        "sites": 9,
+        "poses": 144,
+        "unvisited_sites": 8,
+        "passage_sites": 0,
+        "good_arcs": 34,
+        "rejected_arcs": 0,
+        "changes": {}
+      },
+      "executed_in_fixture": "RRRRRRRRRRRRRRRRRRRRRRRR",
+      "after": {
+        "task": "rolling_observation",
+        "parent": 1,
+        "version": 2,
+        "ns": 1060000000,
+        "root": [
+          -24,
+          0,
+          0,
+          -1
+        ],
+        "seen": 8505,
+        "direct": 8505,
+        "veto": 0,
+        "scored": 8505
+      },
+      "newly_seen": 1944
+    },
+    {
+      "before": {
+        "task": "rolling_observation",
+        "parent": 1,
+        "version": 2,
+        "ns": 1060000000,
+        "root": [
+          -24,
+          0,
+          0,
+          -1
+        ],
+        "seen": 8505,
+        "direct": 8505,
+        "veto": 0,
+        "scored": 8505
+      },
+      "decision": {
+        "task": "rolling_observation",
+        "version": 2,
+        "root": [
+          -24,
+          0,
+          0,
+          -1
+        ],
+        "policy": "pair",
+        "observed": 8505,
+        "budget_ns": 15000000000,
+        "sense_ns": 100000000,
+        "candidates": [
+          {
+            "goal": [
+              -48,
+              0,
+              8,
+              null
+            ],
+            "end": [
+              -48,
+              0,
+              8,
+              1
+            ],
+            "gain": 73,
+            "ns": 3060000000,
+            "predicted_union": 73,
+            "total_ns": 3060000000,
+            "score": 23.856209150326798,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              -48,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              -48,
+              0,
+              0,
+              -1
+            ],
+            "gain": 73,
+            "ns": 1060000000,
+            "predicted_union": 73,
+            "total_ns": 1060000000,
+            "score": 68.86792452830188,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              24,
+              0,
+              0,
+              null
+            ],
+            "end": [
+              24,
+              0,
+              0,
+              1
+            ],
+            "gain": 73,
+            "ns": 2020000000,
+            "predicted_union": 73,
+            "total_ns": 2020000000,
+            "score": 36.13861386138614,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              24,
+              0,
+              8,
+              null
+            ],
+            "end": [
+              24,
+              0,
+              8,
+              -1
+            ],
+            "gain": 73,
+            "ns": 4020000000,
+            "predicted_union": 144,
+            "total_ns": 7000000000,
+            "score": 20.571428571428573,
+            "next_goal": [
+              -48,
+              0,
+              8,
+              null
+            ],
+            "next_word": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+          },
+          {
+            "goal": [
+              -48,
+              -24,
+              10,
+              null
+            ],
+            "end": [
+              -48,
+              -24,
+              10,
+              1
+            ],
+            "gain": 64,
+            "ns": 2957645008,
+            "predicted_union": 64,
+            "total_ns": 2957645008,
+            "score": 21.638837597781105,
+            "next_goal": null
+          },
+          {
+            "goal": [
+              -48,
+              -24,
+              2,
+              null
+            ],
+            "end": [
+              -48,
+              -24,
+              2,
+              -1
+            ],
+            "gain": 64,
+            "ns": 1957645008,
+            "predicted_union": 64,
+            "total_ns": 1957645008,
+            "score": 32.69234194067937,
+            "next_goal": null
+          }
+        ],
+        "failures": [],
+        "continuation_trials": 24,
+        "status": "selected",
+        "choice": {
+          "goal": [
+            -48,
+            0,
+            0,
+            null
+          ],
+          "end": [
+            -48,
+            0,
+            0,
+            -1
+          ],
+          "gain": 73,
+          "ns": 1060000000,
+          "predicted_union": 73,
+          "total_ns": 1060000000,
+          "score": 68.86792452830188,
+          "next_goal": null
+        },
+        "plan": {
+          "task": "rolling_observation",
+          "version": 2,
+          "start": [
+            -24,
+            0,
+            0,
+            -1
+          ],
+          "goal": [
+            -48,
+            0,
+            0,
+            null
+          ],
+          "ok": true,
+          "stats": {
+            "astar_pops": 1,
+            "searches": 1,
+            "connected": 1,
+            "hybrid_calls": 0
+          },
+          "failures": [],
+          "status": "verified",
+          "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+          "segments": [
+            {
+              "start": [
+                -24,
+                0,
+                0,
+                -1
+              ],
+              "target": [
+                -48,
+                0,
+                0,
+                null
+              ],
+              "version": 2,
+              "cluster": {
+                "generated": 5,
+                "tried": 1,
+                "atom_checks": 24,
+                "first_denials": [],
+                "rejected": {},
+                "valid_tried": 1,
+                "prior_proposed": false,
+                "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+                "cost_ns": 960000000,
+                "margin": 0.4,
+                "legs": 1
+              },
+              "method": "primitives",
+              "hybrid": null,
+              "ok": true,
+              "word": "RRRRRRRRRRRRRRRRRRRRRRRR",
+              "end": [
+                -48,
+                0,
+                0,
+                -1
+              ],
+              "ns": 960000000,
+              "margin": 0.4
+            }
+          ],
+          "waypoints": [
+            [
+              -24,
+              0,
+              0,
+              -1
+            ],
+            [
+              -48,
+              0,
+              0,
+              -1
+            ]
+          ],
+          "ns": 960000000,
+          "margin": 0.4,
+          "prior_checks": 0,
+          "end": [
+            -48,
+            0,
+            0,
+            -1
+          ]
+        }
+      },
+      "graph": {
+        "version": 2,
+        "direct": 8505,
+        "sites": 12,
+        "poses": 192,
+        "unvisited_sites": 10,
+        "passage_sites": 0,
+        "good_arcs": 43,
+        "rejected_arcs": 0,
+        "changes": {
+          "rechecked": 34
+        }
+      },
+      "executed_in_fixture": "RRRRRRRRRRRRRRRRRRRRRRRR",
+      "after": {
+        "task": "rolling_observation",
+        "parent": 2,
+        "version": 3,
+        "ns": 2120000000,
+        "root": [
+          -48,
+          0,
+          0,
+          -1
+        ],
+        "seen": 10449,
+        "direct": 10449,
+        "veto": 0,
+        "scored": 10449
+      },
+      "newly_seen": 1944
+    }
+  ]
+}
