@@ -1,0 +1,55 @@
+/**:
+  ros__parameters:
+    # Real vehicle branch: original TARE decides order; HT routes each waypoint.
+    ht_enabled: true
+    ht_exploration_mode: tare_waypoint
+    # Standalone default. Hardware launch resolves this compatibility gate
+    # from direction_validation.yaml + actual weights and direction_acceptance.
+    ht_directions_calibrated: false
+    ht_topic: /ht_real/traversability
+    ht_min_probability: 0.5
+    ht_score_semantics: configuration
+    ht_map_timeout: 1.0
+    ht_sample_step: 0.02
+    ht_lookahead_distance: 2.0
+    ht_waypoint_reached_distance: 0.3
+    ht_validity_radius: 0.6
+    ht_require_reversible_motion: false
+    ht_heading_offset: 0.0
+    ht_channel_order: [0, 1, 2, 3, 4, 5, 6, 7]
+    # User-requested fixed initial region: HT observations cannot veto it for60s.
+    # Original measurements remain unchanged. Independent collision/stop gates apply.
+    # Fixed mission anchor/deadline; leaving does not retire or move the region.
+    ht_startup_assume_traversable: true
+    ht_startup_radius: 1.5
+    ht_startup_duration: 60.0
+    ht_unknown_policy: strict
+    # Separate stale/uncertain height from fresh occupied evidence. Unknown
+    # cells remain physically unsupported even when neural context is usable.
+    ht_qualify_evidence: true
+    ht_stale_surface_s: 5.0
+    ht_surface_margin_m: 0.15
+    xytheta_cell: 0.3
+    xytheta_headings: 32
+    xytheta_turn_angles_deg: [11.25, 22.5]
+    xytheta_heading_margin: 0.0
+    xytheta_drive_step: 0.4
+    xytheta_goal_radius: 0.35
+    xytheta_max_radius: 7.0
+    xytheta_search_seconds: 0.15
+    xytheta_cycle_search_seconds: 0.35
+    xytheta_max_expansions: 8000
+    ht_fallback_speed: 0.2
+    ht_fallback_lookahead: 0.5
+    ht_fallback_max_seconds: 60.0
+    ht_fallback_max_distance: 10.0
+    mission_normal_speed: 0.4
+    mission_sensor_timeout: 1.0
+    scan_pose_max_skew: 0.05
+    mission_home_radius: 0.5
+    mission_home_dwell: 1.0
+    odometry_child_frame: base_link
+    kAutoStart: false
+
+    # Match the explicit Scout command bridge forward speed limit.
+    max_speed: 0.4
