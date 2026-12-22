@@ -1,0 +1,144 @@
+"""Fresh navigation run. Supply one terminal pose. No offline geometry is loaded before shutdown."""
+from argparse import ArgumentParser
+from hashlib import sha256
+from pathlib import Path
+import os
+import fcntl
+import json
+import math
+import signal
+import subprocess
+import time
+from history import History, ledger
+
+import rclpy
+from rclpy.qos import DurabilityPolicy,QoSProfile
+from grid_map_msgs.msg import GridMap
+from nav_msgs.msg import Odometry
+from std_msgs.msg import String
+
+here=Path(__file__).resolve().parent
+root=here.parents[2]
+dev=Path('/tmp/scout77dev')
+goal=(1.16,16.36,math.pi/2)
+TICK=100_000_000
+if os.environ.get('ROS_DOMAIN_ID')!='77' or os.environ.get('ROS_LOCALHOST_ONLY')!='1' or os.getenv('ROS_DISCOVERY_SERVER'):
+    raise RuntimeError('Requires isolated ROS 2 on loopback, domain 77')
+args=ArgumentParser()
+args.add_argument('--preflight',action='store_true')
+args.add_argument('--label',default='baseline01')
+cfg=args.parse_args()
+assert cfg.label.isalnum()
+tag='indoor_door_'+cfg.label
+dst=here.parent/tag
+run=dev/'trials'/tag
+cmd=['ros2','launch','scout_bringup','navigation.launch.py','scene:=indoor','rviz:=false',
+     'search_profile:=baseline','variance_profile:=cmu','terrain_profile:=flat',
+     'goal:='+','.join(str(x) for x in goal),'record:='+str(dst/'audit.jsonl')]
+print(cmd,flush=True)
+if cfg.preflight:
+    print('Inspection only. No node, launch or motion started.',flush=True)
+    raise SystemExit(0)
+lock=(dev/'study39/sim77.lock').open('a')
+fcntl.flock(lock.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+rclpy.init(args=[])
+m=rclpy.create_node('scout_sim_door_log')
+until=time.monotonic()+2.
+while time.monotonic()<until:
+    rclpy.spin_once(m,timeout_sec=.1)
+    if any(m.count_publishers(t) for t in ('/clock','/scout/path','/scout/odom','/scout/navigation_status')):
+        raise RuntimeError('Domain 77 is occupied')
+run.mkdir()
+os.environ["ROS_LOG_DIR"]=str(run/"logs")
+(run/"logs").mkdir()
+dst.mkdir()
+os.environ['SCOUT_SIM_EVIDENCE']=str(run/'feedback')
+trace=run/'feedback/trajectory.jsonl'
+(dst/'cmd.json').write_text(json.dumps(cmd))
+source_manifest={str(p.relative_to(root)):sha256(p.read_bytes()).hexdigest() for p in sorted((root/'src').glob('scout_*/**/*'))
+                 if p.is_file() and p.suffix in ('.py','.cpp','.json','.xml') and 'test' not in p.parts}
+(dst/'sources.json').write_text(json.dumps(source_manifest,indent=2)+'\n')
+rec=History(dst)
+nav=[]
+first_failure=None
+qos=QoSProfile(depth=8,durability=DurabilityPolicy.TRANSIENT_LOCAL)
+def status(msg):
+    global first_failure
+    r=json.loads(msg.data)
+    nav.append(r)
+    if not r.get('ok') and first_failure is None:
+        first_failure=r
+        (dst/'first_rejection.json').write_text(json.dumps(r,indent=2)+'\n')
+    if r.get('status')!='revalidated' or len(nav)%50==0:
+        print(*(r.get(k) for k in ('version','status','measured_pose','intermediate_target','remaining_goal_m','why')),flush=True)
+m.create_subscription(GridMap,'/scout/ht',lambda raw:rec.receive('/scout/ht',raw),qos,raw=True)
+m.create_subscription(Odometry,'/scout/odom',lambda raw:rec.receive('/scout/odom',raw),qos,raw=True)
+m.create_subscription(String,'/scout/navigation_status',status,qos)
+reason='launch exited'
+start=time.monotonic()
+with (dst/'launch.log').open('xb') as log:
+    launch=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+    try:
+        while launch.poll() is None:
+            rclpy.spin_once(m,timeout_sec=.08)
+            if rec.limit(run):
+                reason=rec.stop
+                break
+            if not nav or not trace.exists():
+                continue
+            with trace.open('rb') as handle:
+                handle.seek(max(0,trace.stat().st_size-8000))
+                lines=handle.read().split(b'\n')[:-1]
+            if len(lines)<2:
+                continue
+            q=json.loads(lines[-1])
+            r=nav[-1]
+            if r.get('final_goal') and math.dist(goal,r['final_goal'])>1.e-7:
+                reason='changed mission goal'
+                break
+            stopped=all(json.loads(line)['state']=='reached' and not any(json.loads(line)[k] for k in ('signed_m','turn_rad')) for line in lines[-2:])
+            if stopped and r.get('ok') and r.get('at_final_goal') and q['stamp_ns']>r['stamp_ns'] and math.dist(goal[:2],(q['x'],q['y']))<1.e-6 and abs(math.remainder(goal[2]-q['yaw'],math.tau))<1.e-6:
+                reason='confirmed terminal pose'
+                break
+            if len(nav)>=8 and all(not x.get('ok') for x in nav[-8:]) and q['stamp_ns']>r['stamp_ns']:
+                reason='eight consecutive rejected decisions'
+                break
+            if (len(nav)>=20 and all(x.get('remaining_goal_m',1.)>1.e-6 for x in nav[-20:])
+                    and len(lines)>12 and all(not any(json.loads(line)[k] for k in ('signed_m','turn_rad')) for line in lines[-12:])):
+                reason='stationary for twelve complete steps'
+                break
+    finally:
+        if launch.poll() is None:
+            launch.send_signal(signal.SIGINT)
+            try:
+                launch.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                os.killpg(launch.pid,signal.SIGTERM)
+                launch.wait(timeout=12)
+        if rclpy.ok():
+            deadline=time.monotonic()+.4
+            while time.monotonic()<deadline:
+                rclpy.spin_once(m,timeout_sec=.025)
+        m.destroy_node()
+        rclpy.try_shutdown()
+        if trace.exists():
+            (dst/'trajectory.jsonl').write_bytes(trace.read_bytes())
+        stats=rec.close()
+        if trace.exists() and (dst/'audit.jsonl').exists():
+            stats.update(ledger(dst))
+        (dst/'history.json').write_text(json.dumps(stats,indent=2)+'\n')
+        result=dict(reason=reason,rc=launch.returncode,elapsed=time.monotonic()-start,
+                    first_rejected_ns=first_failure['stamp_ns'] if first_failure else None,
+                    actual_navigation_reports=len(nav),goal_xyyaw=goal)
+        (dst/'result.json').write_text(json.dumps(result,indent=2)+'\n')
+        print(result,flush=True)
+if not trace.exists():
+    raise SystemExit('No entity trace')
+with (dst/'sweep.json').open('xb') as out:
+    sweep=subprocess.run(['/usr/bin/python3','-B',str(root/'src/scout_sim/scripts/check_sweep.py'),
+                          str(run/'feedback/gazebo_mesh.f64'),str(trace)],stdout=out)
+validator=here.parent/'door_preflight/check_passage.py'
+if validator.is_file():
+    with (dst/'passage.json').open('xb') as out:
+        subprocess.run(['/usr/bin/python3','-B',str(validator),str(dst)],stdout=out,check=True)
+raise SystemExit(int(reason!='confirmed terminal pose' or launch.returncode!=0 or sweep.returncode!=0))

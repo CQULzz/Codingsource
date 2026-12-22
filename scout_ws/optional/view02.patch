@@ -1,0 +1,2368 @@
+--- a/src/scout_bringup/rviz/scout.rviz
++++ b/src/scout_bringup/rviz/scout.rviz
+@@ -302,6 +302,7 @@
+       Reliability Policy: Reliable
+       Durability Policy: Transient Local
+       Depth: 1
++    Buffer Length: 1
+     Line Style: Billboards
+     Line Width: 0.04
+     Color: 193; 138; 255
+@@ -320,6 +321,7 @@
+       Reliability Policy: Reliable
+       Durability Policy: Transient Local
+       Depth: 1
++    Buffer Length: 1
+     Line Style: Billboards
+     Line Width: 0.09
+     Color: 255; 104; 22
+@@ -348,6 +350,7 @@
+       Reliability Policy: Reliable
+       Durability Policy: Transient Local
+       Depth: 1
++    Buffer Length: 1
+     Line Style: Billboards
+     Line Width: 0.065
+     Color: 255; 248; 225
+@@ -358,20 +361,14 @@
+     Alpha: 1
+     Enabled: true
+     Value: true
+-  - Class: rviz_default_plugins/Pose
++  - Class: rviz_default_plugins/MarkerArray
+     Name: Goal
+     Topic:
+-      Value: /scout/goal
+-      History Policy: Keep Last
+-      Reliability Policy: Reliable
+-      Durability Policy: Transient Local
+-      Depth: 1
+-    Shaft Length: 0.45
+-    Shaft Radius: 0.05
+-    Head Length: 0.19
+-    Head Radius: 0.12
+-    Color: 255; 223; 76
+-    Shape: Arrow
++      Value: /scout/current_goal
++      History Policy: Keep Last
++      Reliability Policy: Reliable
++      Durability Policy: Transient Local
++      Depth: 1
+     Enabled: true
+     Value: true
+   - Class: rviz_default_plugins/MarkerArray
+@@ -384,11 +381,14 @@
+       Depth: 1
+     Enabled: true
+     Value: true
+-  - Class: rviz_default_plugins/Axes
+-    Name: Scout
+-    Length: 0.7
+-    Radius: 0.035
+-    Reference Frame: base_footprint
++  - Class: rviz_default_plugins/MarkerArray
++    Name: Measured Scout
++    Topic:
++      Value: /scout/measured_vehicle
++      History Policy: Keep Last
++      Reliability Policy: Reliable
++      Durability Policy: Transient Local
++      Depth: 1
+     Enabled: true
+     Value: true
+   - Class: rviz_2d_overlay_plugins/TextOverlay
+--- a/src/scout_bringup/scout_bringup/audit.py
++++ b/src/scout_bringup/scout_bringup/audit.py
+@@ -81,7 +81,7 @@
+         super().__init__("scout_audit")
+         path = self.declare_parameter("output_file", "scout_audit.jsonl").value
+         self.file = Path(path).open("x", encoding="utf-8", buffering=1) if path else None
+-        self.overlay = None
++        self.overlay = self.vehicle = None
+         self.garage = self.declare_parameter("garage_display", False).value
+         if self.declare_parameter("show_overlay", False).value:
+             from rviz_2d_overlay_msgs.msg import OverlayText
+@@ -97,6 +97,12 @@
+                                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+             self.highlight = self.create_publisher(MarkerArray, "/scout/selected_leg",
+                                                   QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
++            if not self.garage:
++                from scout_bringup.vehicle_display import VehicleView
++                self.vehicle = VehicleView(self.display.replay)
++                durable = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
++                self.body_pub = self.create_publisher(MarkerArray, "/scout/measured_vehicle", durable)
++                self.goal_pub = self.create_publisher(MarkerArray, "/scout/current_goal", durable)
+         qos = QoSProfile(depth=8, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+         for name, msg_type in (
+             ("points", PointCloud2), ("elevation", PointCloud2), ("ht", GridMap),
+@@ -105,8 +111,8 @@
+             ("execution_status", String), ("exploration_targets", MarkerArray),
+             ("untraversed", OccupancyGrid),
+         ):
+-            # The visual-only monitor needs just the status and global waypoint list.
+-            if not self.file and name not in ("navigation_status", "global_path"):
++            # Body and translation annotations must use measured odometry, never a path.
++            if not self.file and name not in ("navigation_status", "global_path") and not (name == "odom" and self.vehicle):
+                 continue
+             self.create_subscription(msg_type, "/scout/" + name,
+                                      lambda msg, topic=name: self.report(topic, msg),
+@@ -114,8 +120,16 @@
+         if self.file:
+             self.create_subscription(PoseStamped, "/goal_pose", lambda msg: self.report("goal_pose", msg), 1)
+ 
++    def show_vehicle(self, result):
++        if result is not None:
++            body, goal = result
++            self.body_pub.publish(body)
++            self.goal_pub.publish(goal)
++
+     def show_status(self, state):
+         from rviz_2d_overlay_msgs.msg import OverlayText
++        if self.vehicle:
++            self.show_vehicle(self.vehicle.decide(state))
+         lines = self.display.lines(state)
+         text = "\n".join("  " + line for line in lines)
+         ready = state.get("ok") or state["status"] == "waiting_goal"
+@@ -154,6 +168,10 @@
+ 
+     def report(self, topic, msg):
+         row = {"received_ns": time.time_ns(), "topic": topic}
++        if self.vehicle and topic == "odom":
++            self.show_vehicle(self.vehicle.observe(msg))
++            if not self.file:
++                return
+         if self.overlay and topic == "global_path":
+             from scout_bringup.mission_display import selected_leg
+             self.highlight.publish(selected_leg(msg))
+--- a/src/scout_bringup/scout_bringup/garage.py
++++ b/src/scout_bringup/scout_bringup/garage.py
+@@ -59,6 +59,19 @@
+     data = yaml.safe_load(Path(share("scout_bringup", "rviz", "scout.rviz")).read_text())
+     visual = data["Visualization Manager"]
+     displays = visual["Displays"]
++    # Garage has its own 3-D vehicle publisher and uses a fixed pose goal.
++    # The measured XY body and cancellable markers are for the other scenes.
++    for i, layer in enumerate(displays):
++        topic = layer.get("Topic", {}).get("Value")
++        if topic == "/scout/current_goal":
++            layer["Class"] = "rviz_default_plugins/Pose"
++            layer["Topic"]["Value"] = "/scout/goal"
++            layer.update({"Shaft Length": .45, "Shaft Radius": .05, "Head Length": .19,
++                          "Head Radius": .12, "Color": "255; 223; 76", "Shape": "Arrow"})
++        elif topic == "/scout/measured_vehicle":
++            displays[i] = {"Class": "rviz_default_plugins/Axes", "Name": "Scout",
++                           "Length": .7, "Radius": .035, "Reference Frame": "base_footprint",
++                           "Enabled": True, "Value": True}
+     def walk(items):
+         for item in items:
+             yield item
+@@ -107,6 +120,8 @@
+ 
+ 
+ def prepare(context):
++    if any(key in context.launch_configurations for key in ("return_after_s", "relay_profile")):
++        raise ValueError("return_after_s and relay_profile are unavailable in Garage")
+     if any(context.launch_configurations.get(key, "none") != "none"
+            for key in ("recovery_profile", "terminal_profile")):
+         raise ValueError("recovery_profile and terminal_profile are unavailable in Garage")
+--- a/src/scout_bringup/scout_bringup/launch_system.py
++++ b/src/scout_bringup/scout_bringup/launch_system.py
+@@ -85,9 +85,16 @@
+         raise ValueError("sensor requires the calibrated AEDE Helios ray table")
+ 
+ 
+-def normalize_goal(context, *, navigation):
++def normalize_goal(context, *, navigation, exploration=False):
++    from scout_navigation.handoff import check_options
++    args = context.launch_configurations
++    check_options(args.get("return_after_s", "0"), args.get("relay_profile", "off"),
++                  exploration=exploration, policy=args["policy"], search=args["search_profile"],
++                  update=args["update_profile"], goal=args["goal"])
+     from launch.actions import SetLaunchConfiguration
+     check_navigation_profiles(context, navigation=navigation)
++    if LC("goal").perform(context) == "auto_reselect" and "recording" not in context.launch_configurations:
++        raise ValueError("auto_reselect is only available for bag replay")
+     if LC("goal").perform(context) == "manual":
+         return [SetLaunchConfiguration("goal", "")]
+     return []
+@@ -95,6 +102,7 @@
+ 
+ def common(mode, sim, default_goal, domain):
+     prefix = sim and mode == "navigation"
++    exploration = sim and mode == "exploration"
+     return [
+         DeclareLaunchArgument("domain_id", default_value=domain,
+                               description="Local DDS domain for all launched processes"),
+@@ -105,6 +113,12 @@
+                               description="Opt in to bounded fine-grid repair of a failed coarse connection"),
+         DeclareLaunchArgument("update_profile", default_value="full", choices=["full", "incremental"],
+                               description="Reuse unchanged swept-body support checks between map versions"),
++        *([DeclareLaunchArgument("return_after_s", default_value="0",
++                                 description="Return to the first measured pose after this many simulation seconds (0 disables)"),
++           DeclareLaunchArgument("relay_profile", default_value="off",
++                                 choices=["off", "rolling", "truncate", "arrival"],
++                                 description="Optional exploration relay. Requires rate_path_ticks, baseline and full")]
++          if exploration else []),
+         *([DeclareLaunchArgument("prefix_profile", default_value="progress",
+                                  choices=["progress", "detour", "probe", "sensor"],
+                                  description="Observation prefix for simulated goals. sensor needs explicit x,y,yaw"),
+@@ -114,16 +128,18 @@
+                                  description="Check evidence for the final action before searching for a fixed goal")]
+           if prefix else []),
+         DeclareLaunchArgument("goal", default_value=default_goal,
+-                              description="x,y,yaw in map (m, m, rad), auto or manual for RViz"),
++                              description="x,y,yaw in map (m, m, rad), auto or manual for RViz. Replay also supports auto_reselect"),
+         DeclareLaunchArgument("record", default_value="",
+                               description="Optional new JSONL path for live ROS output metrics"),
+         OpaqueFunction(function=local_domain, kwargs={"sim": sim}),
+-        OpaqueFunction(function=normalize_goal, kwargs={"navigation": prefix}),
++        OpaqueFunction(function=normalize_goal, kwargs={"navigation": prefix, "exploration": exploration}),
+         Node(package="scout_navigation", executable="planner", output="screen",
+              parameters=[{
+                  "use_sim_time": Param(LC("use_sim_time"), value_type=bool),
+                  "search_profile": Param(LC("search_profile"), value_type=str),
+                  "update_profile": Param(LC("update_profile"), value_type=str),
++                 **({"return_after_s": Param(LC("return_after_s"), value_type=str),
++                     "relay_profile": Param(LC("relay_profile"), value_type=str)} if exploration else {}),
+                  **({"prefix_profile": Param(LC("prefix_profile"), value_type=str),
+                      "recovery_profile": Param(LC("recovery_profile"), value_type=str),
+                      "terminal_profile": Param(LC("terminal_profile"), value_type=str),
+--- a/src/scout_bringup/scout_bringup/mission_display.py
++++ b/src/scout_bringup/scout_bringup/mission_display.py
+@@ -45,6 +45,16 @@
+         elif failed:
+             line += f"   ·   首段未核准 {len(failed)}"
+     lines = [line]
++    relay = row.get("relay")
++    if row.get("goal_type") == "relay" and relay:
++        active = relay["ticks"]
++        pending = relay["left_ticks"]
++        new = row.get("relay_measured_since_dispatch")
++        lines.append(f"中继首段 {active} 拍  ·  余段 {pending} 拍未发")
++        lines.append(f"预测新增  本段 {relay['local_gain']} 格  ·  全程 {relay['whole_gain']} 格")
++        if new is not None:
++            lines.append(f"本段以来实测新增  {new} 格")
++        return lines
+     if not choice:
+         return lines
+     follow = row.get("successor")
+@@ -74,7 +84,7 @@
+         self.samples = deque(maxlen=601)
+ 
+     def update(self, row):
+-        if "goal_type" not in row:
++        if "goal_type" not in row and not (row.get("handoff") or {}).get("phase"):
+             self.samples.clear()
+             return
+         if row.get("measured_m2") is None:
+@@ -196,18 +206,46 @@
+         self.replay = replay
+         self.garage = garage
+         self.previous = self.latest = self.first_stamp = None
++        self.manual = False
+ 
+     def lines(self, row):
+         t = row["stamp_ns"]
+-        if not self.latest or t < self.latest["stamp_ns"]:
++        if not self.latest or t < self.latest["stamp_ns"] or row["version"] < self.latest["version"]:
++            self.manual = False
+             self.first_stamp, self.previous, self.latest = t, None, None
+         if self.latest and t > self.latest["stamp_ns"]:
+             self.previous = self.latest
+         self.latest = row
+         mode = ("回放 · 无控制" if self.replay else "车库仿真" if self.garage else
+                 "自主探索" if "goal_type" in row else "仿真导航")
++        switch = row.get("handoff") or {}
++        phase = switch.get("phase")
++        mode = {"return_home": "任务返航", "manual": "人工导航", "cancelled": "目标已取消"}.get(phase, mode)
+         elapsed = (t-self.first_stamp if self.replay else t) / 1e9
++        if phase and switch.get("start_ns") is not None:
++            elapsed = (t-switch["start_ns"])/1e9
+         lines = [f"{mode}    v{row['version']}   ·   {elapsed:.1f} s"]
++        if self.replay:
++            sec, ns = divmod(row.get("map_ns", t), 10**9)
++            stamp = f"{sec}.{ns:09d}"
++            revision = row.get("replay_revision")
++            if row.get("unmatched_input"):
++                lines.append(f"输入戳 {stamp}  ·  未接入")
++            elif revision is not None:
++                label = f"重算 {revision}" if revision else "初算"
++                lines.append(f"图戳 {stamp}  ·  {label}")
++            else:
++                lines.append(f"图戳 {stamp}")
++        if phase == "exploration" and switch.get("start_ns") is not None and switch.get("return_after_ns"):
++            remaining = switch["return_after_ns"] - (t-switch["start_ns"])
++            lines.append(f"距计划返航  {max(0, remaining)/1e9:.1f} s")
++        elif phase == "return_home":
++            lines.append(f"返航始于 v{switch['switch_version']}   ·   目标为任务初姿")
++        if phase and switch.get("home"):
++            x, y, a = switch["home"]
++            lines.append(f"紫菱形  初姿 ({x:.2f}, {y:.2f})  {math.degrees(a):.0f}°")
++            if phase in ("manual", "cancelled") and switch.get("return_after_ns"):
++                lines.append("人工接管  ·  自动返航已取消")
+         area = row.get("measured_m2")
+         if area is not None:
+             last = self.previous.get("measured_m2") if self.previous else None
+@@ -215,6 +253,11 @@
+             unvisited = row.get("untraversed_m2")
+             rest = f"   未驶 {unvisited:.2f} m²" if unvisited is not None else ""
+             lines.append(f"实测 {area:.2f} m²{delta}{rest}")
++            if "initial_measured_m2" in switch:
++                lines.append(f"首帧实测 {switch['initial_measured_m2']:.2f}  ·  累计新增 {switch['gained_measured_m2']:.2f} m²")
++                lines.append(f"仅靠先验 {switch['active_prior_only_cells']} 格  ·  路径用 {row['swept_prior_cells']} 格")
++            elif not self.garage and not self.replay and row.get("prior_cells"):
++                lines.append(f"路径仅靠先验  {row['swept_prior_cells']} 格  ·  方向门 {row.get('prior_gates', 0)} 项")
+         if "sites" in row:
+             link = f"枢纽 {row['sites']}   ·   核验边 {row['good_arcs']}" if "good_arcs" in row else f"枢纽 {row['sites']}"
+             changes = row.get("changes") or {}
+@@ -223,8 +266,33 @@
+             elif changes.get("rechecked"):
+                 link += f"   ·   复核 {changes['rechecked']} 条边"
+             lines.append(link)
++            if not self.garage and changes.get("withdrawn"):
++                lines.append("粉红箭头为撤销边  ·  不可循迹")
+         if target := target_text(row):
+-            lines.append(target)
++            if self.replay and (row.get("auto_selection") or {}).get("event") == "reselected":
++                target = target.replace("终点", "新目标", 1)
++            lines.append(("金箭头  " if phase else "") + target)
++        if self.replay:
++            selection = row.get("auto_selection") or {}
++            change = selection.get("event")
++            if change:
++                self.manual = change == "manual"
++            elif row.get("replay_revision", 0) > 0 and row.get("requested_goal"):
++                self.manual = True
++            if change in ("reselected", "released"):
++                x, y = selection["old_goal"][:2]
++                lines.append(f"旧目标  ({x:.2f}, {y:.2f})  ·  停车支撑丢失")
++                lines.append("同帧改选  ·  已核准新路线" if change == "reselected" else "自动解锁  ·  等待可用目标")
++            elif change == "locked":
++                lines.append("自动选点  ·  锁定新目标")
++            elif change == "held":
++                lines.append("自动选点  ·  保留当前目标")
++            elif change == "search":
++                lines.append("自动选点  ·  等待可用目标")
++            elif self.manual and row.get("requested_goal"):
++                lines.append("人工目标  ·  自动选点已关闭")
++            elif change == "cancelled" or row.get("status") == "input_rejected":
++                self.manual = False
+         if "goal_type" in row:
+             lines.extend(exploration_lines(row))
+         if row.get("ok") and not row.get("at_final_goal"):
+@@ -236,6 +304,27 @@
+             elif length:
+                 lines.append(f"规划长度  {length}   ·   {row['path_poses']} 个姿态")
+         lines.append(plan_text(row))
++        if self.replay:
++            if row.get("status") == "input_rejected":
++                lines.append("已清空规划图层  ·  保留历史实测")
++            elif row.get("at_final_goal"):
++                lines.append("实姿已与目标重合  ·  紫线为实录")
++            elif row.get("ok"):
++                lines.append("白线为未执行计划  ·  紫线为实录")
++            else:
++                lines.append("无核准路线  ·  紫线仅为实录")
++        if phase and row.get("execution"):
++            feedback = {"idle":"待回执", "tracking":"跟踪中", "stopped":"已停止", "reached":"段末到达",
++                        "invalidated":"旧路已撤销", "failed":"失败", "rejected":"已拒绝", "fault":"执行故障"}
++            lines.append("最近执行回执  " + feedback.get(row["execution"], row["execution"]))
++        if not self.garage and row.get("measured_pose"):
++            from scout_bringup.vehicle_display import clearance
++            if not self.replay and row.get("swept_prior_cells") and row.get("prior_sweep_marked"):
++                lines.append("浅紫点  ·  计划扫体仅靠先验的格")
++            lines.append("橙红车头  ·  青箭头为上步位移方向")
++            if not self.replay:
++                state = "整车已出圈" if clearance(row["measured_pose"]) > 1.e-7 else "车体仍与先验区相交"
++                lines.append("虚线圈  ·  起点 3 m  ·  " + state)
+         motion = measured_change(self.previous, row, self.replay)
+         if motion:
+             lines.append(motion)
+--- /dev/null
++++ b/src/scout_bringup/scout_bringup/vehicle_display.py
+@@ -0,0 +1,156 @@
++"""Only measured poses, never path coordinates, drive these map-frame annotations."""
++from collections import OrderedDict
++from math import cos, sin, atan2, tau, hypot, isfinite
++from geometry_msgs.msg import Point
++from std_msgs.msg import ColorRGBA
++from visualization_msgs.msg import Marker, MarkerArray
++
++HALF_LENGTH = .465
++HALF_WIDTH = .350
++PRIOR_RADIUS = 3.
++INK = (.035, .055, .10, 1.)
++RIM = (.96, .98, 1., 1.)
++NOSE = (1., .37, .14, 1.)
++MOTION = (.1, 1., .9, 1.)
++
++
++def clearance(pose):
++    """Signed distance from the physical rectangle to the edge of the simulation prior."""
++    x, y, heading = pose[:3]
++    c, s = cos(heading), sin(heading)
++    along = max(0., abs(c*x+s*y) - HALF_LENGTH)
++    across = max(0., abs(c*y-s*x) - HALF_WIDTH)
++    return hypot(along, across) - PRIOR_RADIUS
++
++
++def marker(header, name, kind, width, colour):
++    m = Marker(header=header, ns=name, id=0, type=kind, action=Marker.DELETE)
++    m.pose.orientation.w = 1.
++    m.scale.x = width
++    m.color = ColorRGBA(r=colour[0], g=colour[1], b=colour[2], a=colour[3])
++    return m
++
++
++def stroke(header, name, coords, height, width, colour, dashed=False):
++    m = marker(header, name, Marker.LINE_LIST if dashed else Marker.LINE_STRIP, width, colour)
++    if coords:
++        m.action = Marker.ADD
++        m.points = [Point(x=float(x), y=float(y), z=float(height)) for x, y in coords]
++    return m
++
++
++def goal_marker(header, goal, z):
++    """A Pose display cannot delete a latched goal when the lock is released."""
++    arrow = marker(header, 'current_goal', Marker.ARROW, .075, (1., .83, .20, 1.))
++    arrow.scale.y, arrow.scale.z = .18, .17
++    if goal and all(isfinite(x) for x in goal[:3]):
++        x, y, a = goal[:3]
++        arrow.action = Marker.ADD
++        arrow.points = [Point(x=float(x+d*cos(a)), y=float(y+d*sin(a)), z=float(z+.60)) for d in (0.,.60)]
++    return MarkerArray(markers=[arrow])
++
++
++def stamp(odom):
++    return odom.header.stamp.sec * 10**9 + odom.header.stamp.nanosec
++
++
++def measured(odom):
++    p, q = odom.pose.pose.position, odom.pose.pose.orientation
++    yaw = atan2(2.*(q.w*q.z+q.x*q.y), 1.-2.*(q.y*q.y+q.z*q.z))
++    return p.x, p.y, yaw, p.z
++
++
++def vehicle(odom, previous=None, *, replay):
++    """Outline in world XY. The cyan chevron denotes direction only, with no length encoding."""
++    h = odom.header
++    x, y, yaw, z = measured(odom)
++    c, s = cos(yaw), sin(yaw)
++    def local(a, b):
++        return x+a*c-b*s, y+a*s+b*c
++    a, b = HALF_LENGTH, HALF_WIDTH
++    body = [local(u,v) for u,v in ((a,b),(-a,b),(-a,-b),(a,-b),(a,b))]
++    front = [local(.18,.205),local(a,0.),local(.18,-.205)]
++    rim = [local(a,k) for k in (-.30,.30)]
++    # A short hollow chevron behind the footprint points in the last measured direction.
++    # Heading and travel can disagree. Never infer travel from the next planned action.
++    motion = []
++    if previous is not None and previous.header.frame_id == h.frame_id:
++        dt = stamp(odom) - stamp(previous)
++        u, v, _, _ = measured(previous)
++        d = hypot(x-u,y-v)
++        if d > 1.e-7 and ((replay and 0 < dt <= 200_000_000) or (not replay and dt == 100_000_000)):
++            dx, dy = (x-u)/d, (y-v)/d
++            motion = [(x-i*dx-j*dy, y-i*dy+j*dx) for i,j in ((.86,.125),(.66,0.),(.86,-.125))]
++    circle = []
++    if not replay:
++        circle = [(PRIOR_RADIUS*cos(tau*i/144), PRIOR_RADIUS*sin(tau*i/144)) for i in range(144)]
++    marks = [stroke(h,'simulation_prior',circle,z+.22,.031,(.92,.82,1.,.85),dashed=True)]
++    for name, shape, height, width, colour in (
++            ('hull',body,.87,.032,RIM), ('bow',rim,.92,.064,NOSE),
++            ('heading',front,.97,.066,NOSE), ('last_translation',motion,1.02,.055,MOTION)):
++        marks.append(stroke(h,name+'_edge',shape,z+height,width+.042,INK))
++        marks.append(stroke(h,name,shape,z+height+.028,width,colour))
++    return MarkerArray(markers=marks)
++
++
++def home_markers(header, switch):
++    """Outline the mission start pose, including the measured initial heading."""
++    origin = switch.get("home")
++    z = switch.get("home_z", 0.)
++    ring, head = [], []
++    if origin:
++        x, y, a = origin
++        c, s = cos(a), sin(a)
++        def at(i, j):
++            return x+i*c-j*s, y+i*s+j*c
++        ring = [at(i,j) for i,j in ((.73,0.),(0.,.65),(-.73,0.),(0.,-.65),(.73,0.))]
++        head = [at(i,j) for i,j in ((.68,-.14),(.88,0.),(.68,.14))]
++    for name, coords in (("mission_home",ring),("initial_heading",head)):
++        yield stroke(header, name+"_edge", coords, z+.42, .095, INK)
++        yield stroke(header, name, coords, z+.46, .053, (.81,.52,1.,1.))
++
++
++class VehicleView:
++    """Join asynchronous odometry and decisions by stamp, including held-frame replans."""
++    def __init__(self, replay):
++        self.replay = replay
++        self.samples = OrderedDict()
++        self.current = self.previous = None
++
++    def observe(self, odom):
++        if odom.header.frame_id != 'map' or not all(map(isfinite, measured(odom))):
++            return None
++        t = stamp(odom)
++        self.samples[t] = odom
++        while len(self.samples) > 12:
++            self.samples.popitem(last=False)
++        if self.current and t == self.current['stamp_ns']:
++            return self.render()
++        return None
++
++    def decide(self, state):
++        old = self.current
++        t = state['stamp_ns']
++        if old and (t < old['stamp_ns'] or state['version'] < old['version']):
++            self.previous = None
++            self.samples = OrderedDict((s,o) for s,o in self.samples.items() if s == t)
++        elif old and t > old['stamp_ns']:
++            self.previous = old if state['version'] == old['version'] + 1 else None
++        self.current = state
++        return self.render()
++
++    def render(self):
++        from std_msgs.msg import Header
++        t = self.current['stamp_ns']
++        odom = self.samples.get(t)
++        before = self.samples.get(self.previous['stamp_ns']) if self.previous else None
++        if odom is None:
++            # Clear stale geometry immediately. If odometry arrives later, observe() redraws it.
++            header = Header(frame_id='map')
++            header.stamp.sec, header.stamp.nanosec = divmod(t, 10**9)
++            return MarkerArray(markers=[Marker(header=header, action=Marker.DELETEALL)]), goal_marker(header,None,0.)
++        goal = self.current.get('target')
++        body = vehicle(odom, before, replay=self.replay)
++        if not self.replay:
++            body.markers.extend(home_markers(odom.header, self.current.get("handoff") or {}))
++        return body, goal_marker(odom.header, goal, odom.pose.pose.position.z)
+--- /dev/null
++++ b/src/scout_bringup/test/test_handoff_display.py
+@@ -0,0 +1,57 @@
++"""Switch the panel without presenting a partial route as a return."""
++from scout_bringup.mission_display import MeasuredHistory, MissionDisplay
++
++
++def test_mission_time_and_target_remain_distinct():
++    view, history = MissionDisplay(), MeasuredHistory()
++    first = dict(stamp_ns=500_000_000, version=1, goal_type="hub", measured_m2=1.,
++                 status="planned", ok=True, word="R", handoff=dict(
++                     phase="exploration", start_ns=500_000_000, return_after_ns=1_000_000_000))
++    text = " ".join(view.lines(first))
++    assert "距计划返航  1.0 s" in text
++    history.update(first)
++    denied = dict(stamp_ns=1_500_000_000, version=11, measured_m2=4., ok=False,
++                  status="goal_hard_obstacle", handoff=dict(phase="return_home", switch_version=11))
++    text = " ".join(view.lines(denied))
++    assert "任务返航" in text and "目标包络被硬障碍否决" in text and "终姿已确认" not in text
++    history.update(denied)
++    assert len(history.samples) == 2
++    manual = dict(denied, stamp_ns=1_600_000_000, version=12, handoff=dict(phase="manual"))
++    text = " ".join(view.lines(manual))
++    assert "人工导航" in text and "任务返航" not in text
++
++
++def test_relay_annotation_does_not_imply_a_dispatched_tail():
++    view = MissionDisplay()
++    record = dict(stamp_ns=47_500_000_000, version=475, decision_version=475,
++                  status="verified", ok=True, word="-", goal_type="relay",
++                  relay=dict(ticks=150, left_ticks=186, local_gain=0, whole_gain=41),
++                  relay_measured_since_dispatch=0, exploration_choice=dict(policy="rate_path_ticks"))
++    text = " ".join(view.lines(record))
++    assert "中继首段 150 拍" in text and "余段 186 拍未发" in text and "选单站" not in text
++    assert "预测新增  本段 0 格  ·  全程 41 格" in text and "实测新增  0 格" in text
++
++
++def test_home_and_goal_differ_and_reset_on_new_task():
++    from test_vehicle_display import sample, shapes
++    from scout_bringup.vehicle_display import VehicleView
++    import math
++    import pytest
++    from visualization_msgs.msg import Marker
++    od, row = sample(111)
++    state = dict(home=(.17,-.22,math.pi/2), home_z=.33, phase="exploration", start_ns=100_000_000,
++                 return_after_ns=20_000_000_000, initial_measured_m2=4.2,
++                 gained_measured_m2=100.1, active_prior_only_cells=32)
++    info = dict(row, handoff=state)
++    view = VehicleView(False)
++    view.observe(od)
++    body, goal = view.decide(info)
++    home = shapes(body)
++    points = home["mission_home"].points
++    assert home["mission_home"].action == home["initial_heading"].action == Marker.ADD
++    assert (sum(p.x for p in points[:4])/4,sum(p.y for p in points[:4])/4) == pytest.approx((.17,-.22))
++    assert points[0].z == pytest.approx(.79) and home["initial_heading"].points[1].y == pytest.approx(.66)
++    assert goal.markers[0].points[0].x == pytest.approx(row["target"][0])
++    text = " ".join(MissionDisplay().lines(info))
++    assert all(q in text for q in ("紫菱形","金箭头","首帧实测 4.20","累计新增 100.10","仅靠先验 32 格","最近执行回执"))
++    assert shapes(view.decide(row)[0])["mission_home"].action == Marker.DELETE
+--- a/src/scout_bringup/test/test_launch_contract.py
++++ b/src/scout_bringup/test/test_launch_contract.py
+@@ -173,3 +173,44 @@
+     assert params["default_goal"] == options["goal"]
+     for child in sim_source(context):
+         assert not {"recovery_profile", "terminal_profile"} & {k for k, v in child.launch_arguments}
++
++
++@pytest.mark.parametrize("profile", ["off", "rolling", "truncate", "arrival"])
++@pytest.mark.parametrize("scene", ["indoor", "tunnel"])
++def test_handoff_only_reaches_exploration_planner(context, profile, scene):
++    from launch.utilities import perform_substitutions
++    from scout_bringup.launch_system import sim_source
++    import yaml
++    desc = simulation("exploration")
++    before_nodes(context, desc, scene=scene, policy="rate_path_ticks", relay_profile=profile, return_after_s="7.25")
++    planner, = [job for job in desc.entities if isinstance(job, Node) and job.node_package == "scout_navigation"]
++    planner._perform_substitutions(context)
++    filename, = [perform_substitutions(context, arg) for arg in planner.cmd
++                 if any("launch_params_" in str(getattr(v, "text", "")) for v in arg)]
++    params = next(iter(yaml.safe_load(Path(filename).read_bytes()).values()))["ros__parameters"]
++    assert (params["relay_profile"], params["return_after_s"]) == (profile, "7.25")
++    assert params["sim_prior"] and params["mode"] == "exploration"
++    for child in sim_source(context):
++        assert not {"relay_profile", "return_after_s"} & {k for k, v in child.launch_arguments}
++
++
++@pytest.mark.parametrize("mode", ["navigation", "garage", "replay"])
++@pytest.mark.parametrize("options", [dict(return_after_s=".5"), dict(relay_profile="arrival")])
++def test_reject_handoff_outside_exploration(context, mode, options):
++    with pytest.raises(ValueError, match="return_after_s|relay_profile"):
++        if mode == "garage":
++            context.launch_configurations.update(options)
++            prepare(context)
++        else:
++            before_nodes(context, replay() if mode == "replay" else simulation(mode), **options)
++
++
++@pytest.mark.parametrize("options", [
++    dict(return_after_s="-1"), dict(return_after_s="inf"), dict(return_after_s="bad"),
++    dict(return_after_s="5", goal="auto"), dict(relay_profile="rolling"),
++    dict(relay_profile="arrival", policy="rate_path_ticks", update_profile="incremental"),
++    dict(relay_profile="truncate", policy="rate_path_ticks", search_profile="repair"),
++])
++def test_reject_unverified_handoff_configuration(context, options):
++    with pytest.raises(ValueError, match="return_after_s|relay_profile"):
++        before_nodes(context, simulation("exploration"), **options)
+--- /dev/null
++++ b/src/scout_bringup/test/test_replay_revision.py
+@@ -0,0 +1,67 @@
++"""One held map may answer several goal requests. No test initializes ROS."""
++from types import SimpleNamespace
++from pathlib import Path
++
++import pytest
++import yaml
++from rclpy.serialization import deserialize_message, serialize_message
++from std_msgs.msg import Header
++from visualization_msgs.msg import Marker
++
++from scout_bringup.mission_display import MissionDisplay
++from scout_navigation.messages import prior_marker
++from scout_navigation.node import replay_revision
++
++
++def test_revision_counter_and_exact_logged_time():
++    ns = 1793178054169074774
++    node = SimpleNamespace(last=ns)
++    row = dict(version=22, stamp_ns=ns, map_ns=ns, status="verified", ok=True, word="F")
++    display = MissionDisplay(True)
++    for counter in range(3):
++        row = dict(row, replay_revision=replay_revision(node))
++        text = " ".join(display.lines(row))
++        assert row["replay_revision"] == counter
++        assert "图戳 1793178054.169074774" in text and ("初算" if not counter else f"重算 {counter}") in text
++        assert "未执行计划" in text and "紫线为实录" in text
++        assert text == " ".join(display.lines(row))
++        node._view_revision, node._sent_map = counter, ns
++    node.last += 1
++    assert replay_revision(node) == 0
++    reject = dict(row, stamp_ns=ns+1, status="input_rejected", unmatched_input=True, ok=False, word="")
++    del reject["map_ns"], reject["replay_revision"]
++    text = " ".join(display.lines(reject))
++    assert "输入戳 1793178054.169074775" in text and "未接入" in text and "保留历史实测" in text
++    assert "初算" not in text and "重算" not in text
++
++
++def test_body_only_cells_and_clear():
++    m = SimpleNamespace(prior={(1, 0), (2, 0), (0, 3)}, direct={(2, 0)}, veto={(0, 3)})
++    h = Header(frame_id="map")
++    mark = prior_marker(h, m, .18, [(1, 0), (2, 0), (0, 3), (3, 2)])
++    clear = prior_marker(h, m, .18, [])
++    assert mark.ns == clear.ns and mark.id == clear.id
++    assert mark.action == Marker.ADD and clear.action == Marker.DELETE and not clear.points
++    mark = deserialize_message(serialize_message(mark), Marker)
++    assert mark.header == h and len(mark.points) == 1
++    assert (mark.points[0].x, mark.points[0].y) == pytest.approx((.04, 0.))
++    assert mark.type == Marker.POINTS and 0 < mark.scale.x <= .04
++
++
++def test_no_accumulation_of_superseded_routes():
++    cfg = yaml.safe_load((Path(__file__).resolve().parents[1]/"rviz/scout.rviz").read_text())
++    paths = [p for p in cfg["Visualization Manager"]["Displays"] if p["Class"].endswith("/Path")]
++    assert len(paths) == 3 and all(p["Buffer Length"] == 1 for p in paths)
++    assert {p["Topic"]["Value"] for p in paths} == {"/scout/path", "/scout/global_path", "/scout/trajectory"}
++
++def test_last_map_repeated_goal_after_rejection():
++    goal = (-.13, -5.56, -.3)
++    view = MissionDisplay(True)
++    row = dict(status="at_goal", version=43, ok=True, at_final_goal=True, word="",
++               stamp_ns=1793178056264783859, replay_revision=1, requested_goal=goal)
++    text = " ".join(view.lines(row))
++    assert "实姿已与目标重合" in text and "未执行计划" not in text
++    rejected = dict(status="input_rejected", version=43, ok=False, word="", stamp_ns=row["stamp_ns"], replay_revision=2)
++    assert "已清空规划图层" in " ".join(view.lines(rejected))
++    text = " ".join(view.lines(dict(row, replay_revision=3, status="hybrid_budget", ok=False, at_final_goal=False)))
++    assert "重算 3" in text and "人工目标" in text and "无路径" in text
+--- /dev/null
++++ b/src/scout_bringup/test/test_vehicle_display.py
+@@ -0,0 +1,127 @@
++"""Read-only visualization checks. Captured Tunnel and October messages where available."""
++import json
++import math
++from pathlib import Path
++
++import pytest
++import yaml
++from nav_msgs.msg import Odometry
++from rclpy.serialization import deserialize_message, serialize_message
++from std_msgs.msg import String
++from visualization_msgs.msg import Marker, MarkerArray
++
++from scout_bringup.mission_display import MissionDisplay
++from scout_bringup.vehicle_display import VehicleView, measured, clearance
++
++BASE = Path("/mnt/data/scout_research_20261219")
++TUNNEL = BASE / "tunnel_main_01/wire"
++OCTOBER = BASE / "october_view_default_01/cdr"
++
++
++def sample(v, root=TUNNEL, manual=False):
++    f = f"{v:04}" if root == TUNNEL else f"{v:03}"
++    if not root.exists():
++        pytest.skip("Original release archive is not mounted")
++    raw = (root / (f+"_odom.cdr")).read_bytes()
++    odom = deserialize_message(raw, Odometry)
++    suffix = "_manual" if manual else ""
++    msg = (root / (f+"_navigation_status"+suffix+".cdr")).read_bytes()
++    return odom, json.loads(deserialize_message(msg, String).data)
++
++
++def shapes(markers):
++    checked = deserialize_message(serialize_message(markers), MarkerArray)
++    return {m.ns:m for m in checked.markers}
++
++
++def test_main_wire_every_decision_centred_measured_and_no_previous_direction_on_turn():
++    view = VehicleView(False)
++    first_outside = None
++    old = None
++    reverse = pivot = still = 0
++    for v in range(1,237):
++        od, row = sample(v)
++        initial = serialize_message(od)
++        if v % 2:
++            assert view.observe(od) is None
++            body, goal = view.decide(row)
++        else:
++            clear, no_goal = view.decide(row)
++            assert clear.markers[0].action == Marker.DELETEALL
++            assert no_goal.markers[0].action == Marker.DELETE
++            body, goal = view.observe(od)
++        m = shapes(body)
++        assert all(mark.header==od.header for mark in m.values())
++        assert serialize_message(od)==initial
++        assert all(mark.action==Marker.ADD for mark in (m['heading'],m['hull'],m['simulation_prior']))
++        assert all(abs(math.hypot(p.x,p.y)-3.) < 1e-8 for p in m['simulation_prior'].points)
++        x,y,a,_ = measured(od)
++        assert math.dist((x,y,a),row['measured_pose'][:3]) < 1e-7
++        box = [(p.x,p.y) for p in m['hull'].points]
++        assert len(box)==5 and box[0]==box[4]
++        assert math.dist(box[0],box[1])==pytest.approx(.93)
++        assert math.dist(box[1],box[2])==pytest.approx(.70)
++        assert math.dist((x,y),tuple(sum(t)/4 for t in zip(*box[:4]))) < 1e-8
++        if clearance((x,y,a))>1e-7 and first_outside is None:first_outside=v
++        tip=m['heading'].points[1]
++        assert (tip.x-x,tip.y-y)==pytest.approx((.465*math.cos(a),.465*math.sin(a)))
++        arrow=m['last_translation']
++        moving=old and math.dist(old[:2],(x,y))>1e-7
++        if moving:
++            assert arrow.action==Marker.ADD
++            a0,b,a1=arrow.points
++            dx,dy=x-old[0],y-old[1]
++            vec=(b.x-.5*(a0.x+a1.x), b.y-.5*(a0.y+a1.y))
++            assert vec[0]*dx+vec[1]*dy>0 and abs(vec[0]*dy-vec[1]*dx)<1e-7
++            reverse += dx*math.cos(a)+dy*math.sin(a)<0.
++        else:
++            assert arrow.action==m['last_translation_edge'].action==Marker.DELETE
++            if old and abs(old[2]-a)>1e-7:pivot += 1
++            elif old:still += 1
++        old=(x,y,a)
++    assert first_outside==111 and reverse and pivot and still
++
++
++def test_goal_delete_held_manual_and_reverse_time():
++    view = VehicleView(True)
++    display = MissionDisplay(True)
++    old,prev=sample(21,OCTOBER)
++    od,row=sample(22,OCTOBER)
++    _,manual=sample(22,OCTOBER,True)
++    view.observe(old); view.decide(prev); view.observe(od)
++    frame,goal=view.decide(row)
++    assert shapes(frame)['simulation_prior'].action==Marker.DELETE
++    assert goal.markers[0].points[0].x==pytest.approx(.96)
++    # Exercise the display protocol using the captured old and new coordinates.
++    switched=dict(manual,auto_selection=dict(event='reselected',old_goal=row['target'],new_goal=manual['target']))
++    text=' '.join(display.lines(switched))
++    assert '新目标' in text and '旧目标' in text and '同帧改选' in text
++    body,g=view.decide(switched)
++    assert body==frame and g.markers[0].points[0].x==pytest.approx(.52)
++    released=dict(switched, ok=False, target=None, requested_goal=None,
++                  auto_selection=dict(event='released',old_goal=manual['target'],new_goal=None))
++    assert view.decide(released)[1].markers[0].action==Marker.DELETE
++    assert '自动解锁' in ' '.join(display.lines(released))
++    manual=dict(manual,auto_selection=dict(event='manual',enabled=False))
++    assert '人工目标' in ' '.join(display.lines(manual))
++    assert '人工目标' in ' '.join(display.lines(dict(manual,auto_selection=None)))
++    assert '人工目标' not in ' '.join(display.lines(prev))
++    assert shapes(view.decide(prev)[0])['last_translation'].action==Marker.DELETE
++    assert '上步位移方向' not in ' '.join(MissionDisplay(False,True).lines(row))
++
++
++def test_scene_config_keeps_goal_input_but_has_no_latched_pose_display():
++    cfg = yaml.safe_load((Path(__file__).resolve().parents[1]/'rviz/scout.rviz').read_text())
++    view=cfg['Visualization Manager']
++    topics={m.get('Topic',{}).get('Value') for m in view['Displays'] if m['Enabled']}
++    assert {'/scout/current_goal','/scout/measured_vehicle'} <= topics and '/scout/goal' not in topics
++    assert any(t['Class'].endswith('SetGoal') for t in view['Tools'])
++
++
++def test_display_timestamp_holes_and_restart():
++    d=VehicleView(False)
++    for v in (111,113,111):
++        od,row=sample(v)
++        d.observe(od)
++        body,_=d.decide(row)
++        assert shapes(body)['last_translation'].action==Marker.DELETE
+--- /dev/null
++++ b/src/scout_exploration/scout_exploration/gate_history.py
+@@ -0,0 +1,42 @@
++"""Monitor only the exact atom/stop/ingress checks of a failed remote attempt.
++
++A map revision, score jitter above threshold, or another cell cannot re-arm
++this route. Clear it only after observing a failed necessary check and a
++later complete pass. Re-arming never grants movement.
++"""
++from scout_navigation.engine import check_motion
++
++
++def blocked(layer, watch):
++    for i,(p,step) in enumerate(watch["ingress"]):
++        why,key,_=check_motion(layer,p,step)
++        if why!="ok":
++            return dict(section="ingress",atom=i,reason=why,key=key)
++    for section,u,w in (("local",watch["root"],watch["head"]),("intent",watch["end"],watch["tail"])):
++        proof=layer.replay(u,w)
++        if not proof["ok"]:
++            return dict(section=section,atom=proof["index"],reason=proof["reason"],key=proof["key"])
++    return None
++
++
++def refresh(engine):
++    m=engine.mission
++    for key,watch in list(engine.failed.items()):
++        if watch.get("checked")==m.version:
++            continue
++        watch["checked"]=m.version
++        denial=blocked(m.layer,watch)
++        prior=watch.get("lost")
++        if denial is not None and not prior:
++            watch["lost"]=dict(version=m.version,**denial)
++            engine.gate_events.append(dict(kind="withdrawn",attempt_key=key,**watch["lost"]))
++        elif denial is None and prior:
++            engine.gate_events.append(dict(kind="restored",version=m.version,attempt_key=key,
++                                           withdrawal=prior))
++            del engine.failed[key]
++
++
++def remember(engine,trip,start):
++    engine.failed[trip["attempt_key"]]=dict(root=start,head=trip["head"],end=trip["end"],
++        tail=trip["tail"],ingress=engine.relay_entrance)
++    refresh(engine)
+--- a/src/scout_exploration/scout_exploration/policy.py
++++ b/src/scout_exploration/scout_exploration/policy.py
+@@ -13,6 +13,7 @@
+ from scout_navigation import lattice as T
+ from scout_navigation.connect import lower
+ from scout_navigation.explore import frontier
++from .path_value import views as _station_views
+ 
+ 
+ MIN_STEP_M = .32
+@@ -134,7 +135,7 @@
+ def _menu(m, graph, history, shortlist, heading_options, out, *, bootstrap=False):
+     history.cooldown = {p: v for p, v in history.cooldown.items() if m.version < v}
+     history.retry = {p: v for p, v in history.retry.items() if m.version < v}
+-    sites, gains = [], {}
++    sites, gains, eligible = [], {}, []
+     pool = graph.bootstrap_sites() if bootstrap else graph.sites
+     in_place = frontier(m, m.root[:2]) if bootstrap else frozenset()
+     for xy, heads, _ in pool.values():
+@@ -147,8 +148,12 @@
+         if any(hypot(xy[0]-x, xy[1]-y)*T.S <= MIN_STEP_M for x, y in history.cooldown):
+             out["cooling_sites"] += 1
+             continue
+-        # The same 360-degree gain set serves every heading and terminal gear.
+-        gain = frontier(m, xy) - in_place
++        eligible.append((xy, heads, dx, dy, distance))
++    # Same version and default 60-cell / 96-ray supercover as frontier().
++    # Keep station order, raw views and bootstrap subtraction distinct.
++    visible = _station_views(m, [row[0] for row in eligible]) if eligible else {}
++    for xy, heads, dx, dy, distance in eligible:
++        gain = visible[xy] - in_place
+         if not gain:
+             continue
+         gains[xy] = gain
+--- /dev/null
++++ b/src/scout_exploration/scout_exploration/relay.py
+@@ -0,0 +1,282 @@
++"""One certified remote menu. Never give its unissued remainder to the tracker."""
++from math import dist
++from fractions import Fraction
++
++from scout_navigation import lattice as T
++from scout_navigation.engine import check_motion
++from scout_navigation.motion import advance, angle
++from scout_navigation.explore import frontier
++from scout_navigation.terrain import world
++from scout_exploration.policy import _history, MIN_STEP_M
++from scout_exploration.path_value import (TICK, samples, ingress, views, union,
++                                          evidence_digest, digest)
++from .tick_bound import lower_ticks
++
++MAX = 150
++CAUSE = ["no_positive_gain_within_budget"]
++
++
++def xy_trace(u, word):
++    points = []
++    for c in word:
++        u = T.next_state(u, c)
++        if c in "FR":
++            points.append(u[:2])
++    return digest(points)
++
++
++def _certify(m, bridge, word):
++    """Check original swept atoms, continuous entrance and physical substeps."""
++    u = m.root
++    proof = m.layer.replay(u, word, audit=True)
++    if not proof["ok"]:
++        return None
++    p = bridge["points"][0]
++    ticks = 1
++    def track(p, d, a):
++        nonlocal ticks
++        while abs(d)>1.e-5 or abs(a)>1.e-6:
++            step = max(-.06,min(.06,d)), max(-.12,min(.12,a))
++            if check_motion(m.layer,p,step)[0] != "ok":
++                return None
++            p = advance(p,step)
++            d -= step[0]
++            a -= step[1]
++            ticks += 1
++        return p
++    for command in bridge["actions"]:
++        p = track(p,*command)
++        if p is None:
++            return None
++    def match(q):
++        return (dist(p[:2], world(q)[:2])<=1.e-8 and abs(angle(p[2]-world(q)[2]))<=1.e-8
++                and p[3]==q[3])
++    if not match(u):
++        return None
++    for c in word:
++        p = track(p,*T.signed(u[2],c))
++        u = T.next_state(u,c)
++        if p is None or not match(u):
++            return None
++    if proof["end"] != u or check_motion(m.layer,p,(0.,0.))[0] != "ok":
++        return None
++    return dict(proof, ticks=ticks)
++
++
++def _cuts(e, w, enter):
++    m = e.mission
++    u = m.root
++    cooldown = _history(m).cooldown
++    rows = []
++    ticks = enter+1
++    last_drive = max(w.rfind("F"), w.rfind("R"))+1
++    for i,c in enumerate(w,1):
++        u,elapsed,_ = samples(u,c)
++        ticks += elapsed-1
++        if ticks>MAX:
++            break
++        # Complete the terminal heading when the entire remaining word fits.
++        # Otherwise do not strand a pivot-only tail or a non-serviceable hop.
++        if ((i != len(w) and (c not in "FR" or i>=last_drive)) or
++                not last_drive or dist(u[:2],m.root[:2])*T.S<=MIN_STEP_M):
++            continue
++        if any(expiry>m.version and dist(xy,u[:2])*T.S<=MIN_STEP_M for xy,expiry in cooldown.items()):
++            continue
++        if u[:2] not in m.direct or not m.layer.ok(u):
++            continue
++        rows.append((i,u,ticks))
++    return rows
++
++
++def _key(r):
++    return (-Fraction(r["gain"],r["ticks"]),r["ticks"],-r["margin"],r["end"])
++
++
++def picks(rows, nominal_index):
++    p = next((j for j,r in enumerate(rows) if r["index"]==nominal_index),None)
++    q = p
++    if p is not None:
++        ref = rows[p]
++        # Both paths must follow the same sequences of translated XYs and predict
++        # exactly the same set. A shorter suffix alone never justifies a slowdown.
++        better = [j for j,r in enumerate(rows) if r["end"][2:]!=ref["end"][2:] and
++                  r["left_ticks"]<ref["left_ticks"] and r["whole_ticks"]<=ref["whole_ticks"] and
++                  all(r[k]==ref[k] for k in ("path_set_sha256","prefix_xy_sha256","tail_xy_sha256"))]
++        if better:
++            q = min(better,key=lambda j:(rows[j]["left_ticks"],rows[j]["ticks"],rows[j]["index"]))
++    return dict(rolling=p,truncate=p,arrival=q)
++
++
++def _build(e, specs, source):
++    m,bridge = e.mission,e.bridge
++    enter,entry_pts,_ = ingress(bridge,m.root)
++    offers,checks = [],[]
++    for j,(goal,w,margin,quoted,gain) in enumerate(specs):
++        end,travel,points = samples(m.root,w)
++        if end!=tuple(goal) or travel+enter!=quoted:
++            raise ValueError("invalid remote route binding")
++        visible = frontier(m,end[:2])
++        check = dict(index=j, end=end, reason="no_remaining_view")
++        checks.append(check)
++        if not visible or not gain:
++            continue
++        if quoted<=MAX and source=="denial":
++            raise ValueError("ordinary positive dispatch takes priority")
++        intent = digest([end[:2],sorted(visible)])
++        # A cooldown shift cannot evade this veto: the key excludes the cut,
++        # the version, the score margin, and all unrelated map updates.
++        attempt = digest([intent,m.root[:3],end,w])
++        check.update(intent_key=intent,attempt_key=attempt)
++        if attempt in e.failed:
++            check["reason"]="failed_same_evidence"
++            continue
++        proof = _certify(m,bridge,w)
++        if not proof or proof["ticks"]!=quoted or proof["end"]!=end:
++            check["reason"]="full_route_unverified"
++            continue
++        pts = (points|entry_pts)-{m.root[:2]}
++        predicted = union(views(m,pts),pts)
++        if len(predicted)!=gain or not visible<=predicted:
++            raise ValueError("unbound remote gain")
++        if source=="denial" and abs(proof["margin"]-margin)>1.e-9:
++            raise ValueError("remote gate margin differs from the menu")
++        cuts = _cuts(e,w,enter)
++        if not cuts:
++            check["reason"]="no_legal_cut"
++            continue
++        last = cuts[-1]
++        if (quoted-last[2]+int(last[0]<len(w)))>=e.progress.get(intent,float("inf")):
++            check["reason"]="no_strict_progress"
++            continue
++        check["reason"]="offered"
++        offers.append(dict(index=j,end=end,word=w,ticks=quoted,gain=gain,margin=proof["margin"],
++                           cuts=cuts,intent_key=intent,attempt_key=attempt,
++                           path_set_sha256=digest(sorted(predicted)),prior_checks=proof["prior_checks"]))
++    nominal = min(offers,key=_key,default=None)
++    remote = nominal["end"][:2] if nominal else None
++    cut_xy = nominal["cuts"][-1][1][:2] if nominal else None
++    rows = []
++    for spec in offers:
++        if spec["end"][:2]!=remote:
++            continue
++        clip = next((r for r in reversed(spec["cuts"]) if r[1][:2]==cut_xy),None)
++        if clip is None:
++            continue
++        i,u,ticks = clip
++        head,tail = spec["word"][:i],spec["word"][i:]
++        prefix = m.layer.replay(m.root,head,audit=True)
++        suffix = m.layer.replay(u,tail,audit=True)
++        if not (prefix["ok"] and prefix["end"]==u and suffix["ok"] and suffix["end"]==spec["end"]):
++            continue
++        left = samples(u,tail)[1] if tail else 0
++        if ticks+left!=spec["ticks"]+bool(tail):
++            raise ValueError("incorrect acknowledgement count")
++        if left>=e.progress.get(spec["intent_key"],float("inf")):
++            continue
++        pts = (samples(m.root,head)[2]|entry_pts)-{m.root[:2]}
++        rows.append(dict(index=spec["index"],intent_key=spec["intent_key"],attempt_key=spec["attempt_key"],
++            end=u,head=head,tail=tail,remote=spec["end"],ticks=ticks,left_ticks=left,
++            whole_ticks=spec["ticks"],whole_gain=spec["gain"],local_gain=len(union(views(m,pts),pts)),
++            legal_cuts=len(spec["cuts"]),margin=prefix["margin"],prior_checks=prefix["prior_checks"],
++            remote_prior_checks=spec["prior_checks"],terminal_site=cut_xy in e.graph.sites,
++            full_margin=spec["margin"],path_set_sha256=spec["path_set_sha256"],
++            prefix_xy_sha256=xy_trace(m.root,head),tail_xy_sha256=xy_trace(u,tail),
++            nominal_ns=prefix["ns"],remaining_margin=suffix["margin"]))
++    chosen = picks(rows, nominal["index"] if nominal else None)
++    book = dict(source=source,version=m.version,root=m.root,remote_xy=remote,cut_xy=cut_xy,
++                new_route_queries=0,verified_full_routes=len(offers),rows=rows,checks=checks,
++                picks=chosen,reason="ready" if chosen["truncate"] is not None else "blocked_or_no_progress")
++    return dict(book,ledger_sha256=digest(book))
++
++
++def offer(e,pending):
++    m,d = e.mission,e.decision
++    if not d or d["plan"] or d["version"]!=m.version or d.get("bootstrap") or not e.bridge:
++        return None,None
++    if (pending and m.version==pending["reached_version"]+1 and
++            m.root[:3]==pending["end"][:3] and not e.bridge["word"] and
++            pending["observed_gear"]["gear"]==pending["end"][3] and
++            m.root[3] in (0,pending["end"][3])):
++        tail = pending["tail"]
++        end,ticks,pts = samples(m.root,tail)
++        target = end[:2]
++        if (end==pending["remote"] and ticks==pending["left_ticks"] and
++                target in e.graph.sites and end[2] in e.graph.sites[target][1] and
++                frontier(m,target) and m.layer.replay(m.root,tail)["ok"]):
++            stops = pts-{m.root[:2]}
++            gain = len(union(views(m,stops),stops))
++            return _build(e,[(end,tail,0.,ticks,gain)],"reached"),None
++    if pending:
++        return None,None
++    if d.get("causes")!=CAUSE:
++        return None,None
++    audit = d["route_audit"]
++    menu = audit["menu"]
++    if (menu["budget_ns"]!=MAX*TICK or menu["bootstrap"] or audit["ordered"] or
++            tuple(menu["root"])!=m.root or digest(menu)!=audit["menu_sha256"] or
++            audit["evidence_sha256"]!=evidence_digest(m) or
++            digest(menu["ingress"])!=digest(e.bridge["points"])):
++        raise ValueError("unbound rejection menu")
++    enter = ingress(e.bridge,m.root)[0]
++    # This guard includes near and cooling sites excluded by the ordinary menu.
++    stations = views(m, e.graph.sites)
++    for xy,heads,_ in e.graph.sites.values():
++        if stations[xy] and any(enter+lower_ticks(m.root,(*xy,h,None))<=MAX for h in heads):
++            return None,None
++    return _build(e,menu["first"],"denial"),None
++
++
++def issue(e,book,pick):
++    m,d = e.mission,e.decision
++    r = book["rows"][pick]
++    if (book["version"]!=m.version or m.root!=book["root"] or d["plan"] or
++            book["picks"][e.relay_mode]!=pick or
++            digest({k:v for k,v in book.items() if k!="ledger_sha256"})!=book["ledger_sha256"]):
++        raise ValueError("stale or altered relay")
++    h = _history(m)
++    end = r["end"]
++    arc = dict(ok=True,method="verified_cut",version=m.version,start=m.root,end=end,
++               target=(*end[:3],None),word=r["head"],ns=r["nominal_ns"],margin=r["margin"])
++    plan = dict(arc,status="verified_prefix",task=m.task,segments=[arc],waypoints=[m.root,end],
++                prior_checks=r["prior_checks"])
++    if not d.get("route_audit"):
++        menu = dict(root=m.root,ports=d.get("ports",[]),bootstrap=False,proposed=d.get("proposals",[]),
++                    budget_ns=d["budget_ns"],ingress=e.bridge["points"],
++                    first=[{k:c[k] for k in ("goal","end","gain","ns","margin")} for c in d.get("candidates",())])
++        d["route_audit"] = dict(menu=menu,menu_sha256=digest(menu),evidence_sha256=evidence_digest(m),
++                                ordered=[],fallback=True)
++    remote_cells = sorted(frontier(m,r["remote"][:2]))
++    trip = dict(r,source=book["source"],ledger_sha256=book["ledger_sha256"],
++                start_measured_cells=len(m.measured_seen),remote_predicted_cells=remote_cells,
++                remote_predicted_count=len(remote_cells),
++                mode=e.relay_mode,start_version=m.version,base_status=d["status"],
++                base_causes=d["causes"],base_menu_sha256=d["route_audit"]["menu_sha256"])
++    h.serial += 1
++    ns = r["ticks"]*TICK
++    choice = dict(goal=arc["target"],end=end,next_goal=None,continuation="none",
++                  gain=r["local_gain"],predicted_union=r["local_gain"],total_ns=ns,ns=ns,
++                  control_ticks=r["ticks"],policy=e.policy,relay_mode=e.relay_mode,route_audit=d["route_audit"])
++    d.update(plan=plan,choice=choice,decision_id=h.serial,session=h.session,
++             relay=trip,status="selected",causes=[])
++    return plan
++
++
++def intent_loss(e,r):
++    """Identify resolved direct evidence separately from loss of a view or route."""
++    m = e.mission
++    if not 0<=m.version-r["start_version"]<r["ticks"]:
++        return "local_deadline"
++    if all(tuple(xy) in m.measured_seen for xy in r["remote_predicted_cells"]):
++        return "remote_measured"
++    if not frontier(m,r["remote"][:2]):
++        return "remote_view_lost"
++    proof = m.layer.replay(r["end"],r["tail"])
++    if not proof["ok"]:
++        return "tail_" + proof["reason"]
++    if proof["end"]!=r["remote"]:
++        return "tail_binding_lost"
++    return None
++
++
++def still_valid(e,r):
++    return intent_loss(e,r) is None
+--- /dev/null
++++ b/src/scout_exploration/scout_exploration/runtime.py
+@@ -0,0 +1,249 @@
++"""Optional AEDE exploration recovery. No launch, ROS, journal, map or controller."""
++from math import ceil, dist
++from scout_navigation.engine import Engine, check_motion
++from scout_navigation.terrain import world
++from scout_navigation.motion import angle, advance
++from .gate_history import refresh, remember
++from .relay import offer, issue, intent_loss
++from .path_value import TICK
++
++PROFILES = ("off", "rolling", "truncate", "arrival")
++_TERMINAL = ("reached", "invalidated", "failed", "rejected", "stopped", "fault")
++
++
++def make_engine(goal="", *, relay_profile="off", **engine_kwargs):
++    """Use one Engine and its own Mission. The caller supplies the AEDE transport."""
++    if relay_profile == "off":
++        return Engine(goal, **engine_kwargs)
++    return RelayEngine(goal, relay_profile=relay_profile, **engine_kwargs)
++
++
++def control_count(points):
++    return 1 + sum(max(0, ceil(max((dist(a[:2], b[:2])-1.e-5)/.06,
++                                    (abs(angle(b[2]-a[2]))-1.e-6)/.12)))
++                   for a, b in zip(points, points[1:]))
++
++
++def predict(p, points, word):
++    if not word:
++        return (0., 0.)
++    q = points[1]
++    c = word[0]
++    if c in "FR":
++        return ((1 if c == "F" else -1)*min(.06, dist(p[:2], q[:2])), 0.)
++    return (0., max(-.12, min(.12, angle(q[2]-p[2]))))
++
++
++class RelayEngine(Engine):
++    """Revalidate a single local issue at a time, using the ordinary planner first."""
++    def __init__(self, goal="", *, relay_profile, **kwargs):
++        super().__init__(goal, **kwargs)
++        if (relay_profile not in PROFILES[1:] or goal != "" or self.sim_prior is not True
++                or self.mode != "exploration" or self.policy != "rate_path_ticks"
++                or self.search_profile != "baseline" or self.update_profile != "full"
++                or self.prefix_profile != "progress" or self.recovery or self.terminal_profile != "none"
++                or not hasattr(Engine,"interrupt_exploration")):
++            raise ValueError("requires AEDE rate_path_ticks exploration with baseline/full and interrupt support")
++        self.relay_mode = relay_profile
++        self.progress, self.failed = {}, {}
++        self.gate_events = []
++        self._last_issued_version = self._last_issued_ns = -1
++        self._planning = False
++        self._clear_relay()
++
++    def _clear_relay(self):
++        self.pending = self.expected = self.terminal_gear = None
++        self.relay_entrance = ()
++        self._prepared = self._active = self._revoked = self._stop_notice = None
++        self.gate_events.clear()
++
++    def interrupt_exploration(self, reason):
++        if reason not in ("manual_goal", "return_home", "input_rejected"):
++            raise ValueError("unknown exploration interruption")
++        self._clear_relay()
++        # No terminal feedback, no cooldown or failure insertion on a takeover.
++        return super().interrupt_exploration(reason)
++
++    def _stamp(self):
++        d = self.decision or {}
++        return (self.mission.ns, self.mission.version, self.mode, d.get("session"),
++                d.get("decision_id"), self.target, self.word, tuple(self.path))
++
++    def bind_issue(self, stamp_ns, version):
++        """Single-threaded publish hook. Invoke exactly once before sending a new plan.
++
++        An ambiguous key invalidates both associations. A repeated clock/version must
++        never turn a late callback into completion of a different path.
++        """
++        self._active = None
++        ticket, self._prepared = self._prepared, None
++        if (type(stamp_ns) is not int or type(version) is not int or not ticket
++                or type(self.issued_ns) is not int or type(self.issued_version) is not int
++                or ticket != self._stamp() or (stamp_ns,version) != ticket[:2]
++                or (self.issued_ns,self.issued_version) != ticket[:2]
++                or version <= self._last_issued_version or stamp_ns <= self._last_issued_ns):
++            raise ValueError("unprepared, repeated or mismatched dispatch")
++        self._last_issued_ns, self._last_issued_version = stamp_ns, version
++        self._active = ticket
++
++    def choose(self):
++        primary = super().choose()
++        cut, self.pending = self.pending, None
++        if self.mode != "exploration" or primary["ok"] or not self.bridge:
++            return primary
++        book = None
++        if cut and not all(tuple(q) in self.mission.measured_seen for q in cut["remote_predicted_cells"]):
++            kept,_ = offer(self,cut)
++            if kept and kept["picks"]["truncate"] is not None:
++                book=kept
++        if book is None:
++            book,_ = offer(self,None)
++        if not book:
++            return primary
++        selection = book["picks"][self.relay_mode]
++        if selection is None:
++            return primary
++        plan = issue(self,book,selection)
++        self.relay_entrance = tuple(zip(self.bridge["points"],self.bridge["actions"]))
++        self.target = world(plan["end"])
++        self.terminal_gear = None
++        return plan
++
++    def _remaining(self):
++        trip = (self.decision or {}).get("relay")
++        if not trip:
++            return super()._remaining()
++        m=self.mission
++        def revoke(reason):
++            self._revoked = self._revoked or reason
++            return None
++        if (not self.expected or self.expected[0] != m.version
++                or self._last_issued_version != m.version-1
++                or self._last_issued_ns+TICK != m.ns):
++            return revoke("unbound_step")
++        _, expected, moved = self.expected
++        if (dist(expected[:2],self.measured[:2])>1.e-6
++                or abs(angle(expected[2]-self.measured[2]))>1.e-6):
++            return revoke("pose_mismatch")
++        if moved:
++            if self.gear_source == "unknown" or expected[3] != self.measured[3]:
++                return revoke("arrival_gear_unconfirmed")
++            self.terminal_gear = dict(gear=self.measured[3],source=self.gear_source,version=m.version)
++        reason=intent_loss(self,trip)
++        if reason:
++            return revoke(reason)
++        carry=super()._remaining()
++        if not carry:
++            return revoke("remaining_route_invalid")
++        points,word,_=carry
++        if control_count(points)+m.version-trip["start_version"] != trip["ticks"]:
++            return revoke("control_schedule_mismatch")
++        if not word and (self.terminal_gear or {}).get("gear") != trip["end"][3]:
++            return revoke("arrival_gear_mismatch")
++        if check_motion(m.layer,self.measured,predict(self.measured,points,word))[0]!="ok":
++            return revoke("current_substep_denied")
++        return carry
++
++    def _at_cut(self,trip):
++        m=self.mission
++        gear=self.terminal_gear or {}
++        return (self.mode=="exploration" and m.version+1-trip["start_version"]==trip["ticks"]
++                and len(self.path)==1 and self.word=="" and self.target==world(trip["end"])
++                and self.path[0]==self.measured[:3] and dist(self.measured[:2],self.target[:2])<=1.e-6
++                and abs(angle(self.measured[2]-self.target[2]))<=1.e-6 and gear.get("gear")==trip["end"][3]
++                and gear.get("source") in ("odometry_twist","measured_displacement")
++                and trip["start_version"]<gear.get("version",-1)<=m.version
++                and not intent_loss(self,trip)
++                and check_motion(m.layer,self.measured,(0.,0.))[0]=="ok")
++
++    def feedback(self, state, path_stamp_ns=None, version=None):
++        # Only Engine._plan_once may internally invalidate an old path without
++        # transport fields. Never infer source_version from an anonymous callback.
++        local = self._planning and state=="invalidated" and path_stamp_ns is None and version is None
++        trip=(self.decision or {}).get("relay")
++        if not local:
++            if (type(path_stamp_ns) is not int or type(version) is not int or not self._active
++                    or self._active!=self._stamp() or (path_stamp_ns,version)!=self._active[:2]
++                    or (path_stamp_ns,version)!=(self.issued_ns,self.issued_version)
++                    or (trip and self.mode!="exploration")):
++                return False
++            if state=="reached" and trip:
++                # AEDE emits reached both before and after the stationary tick.
++                # No progress, queue or visit is recorded from either packet alone.
++                if self._stop_notice or not self._at_cut(trip):
++                    return False
++                self._stop_notice=self._active
++                return True
++        start=self.decision["plan"]["start"] if trip else None
++        accepted=super().feedback(state,path_stamp_ns,version)
++        if not accepted or state not in _TERMINAL:
++            return accepted
++        self._active=self._stop_notice=None
++        if trip and self.decision is None:
++            self.pending=self.expected=None
++            remember(self,trip,start)
++        return True
++
++    def _confirm_stop(self):
++        ticket,self._stop_notice=self._stop_notice,None
++        if not ticket:
++            return
++        m=self.mission
++        trip=(self.decision or {}).get("relay")
++        stamp,v=ticket[:2]
++        # Resolve only on the next admitted map and only after goal arbitration.
++        # This does not authorize the tail. choose() must recheck it on this map.
++        if (not trip or self.mode!="exploration" or self._active!=ticket
++                or ticket[2:]!=self._stamp()[2:] or (self.issued_ns,self.issued_version)!=(stamp,v)
++                or self._last_issued_version!=v or self._last_issued_ns!=stamp
++                or m.ns!=stamp+TICK or m.version!=v+1 or not self.expected
++                or self.expected[0]!=m.version or self.expected[2] or self.word or len(self.path)!=1
++                or self.target!=world(trip["end"]) or (self.terminal_gear or {}).get("gear")!=trip["end"][3]
++                or self.measured[3]!=0 or dist(self.measured[:2],self.target[:2])>1.e-6
++                or abs(angle(self.measured[2]-self.target[2]))>1.e-6
++                or check_motion(m.layer,self.measured,(0.,0.))[0]!="ok"):
++            self._revoked="unconfirmed_stop"
++            return
++        if not super().feedback("reached",stamp,v):
++            self._revoked="withdrawn_issue"
++            return
++        self.expected=self.pending=None
++        self.progress[trip["intent_key"]]=trip["left_ticks"]
++        if trip["tail"] and self.relay_mode!="rolling":
++            self.pending=dict(trip,reached_version=v,observed_gear=self.terminal_gear.copy())
++
++    def plan(self):
++        self._revoked=None
++        self._confirm_stop()
++        self._prepared=self._active=None
++        if self.mode!="exploration":
++            if self.decision or self.pending or self.expected:
++                self.interrupt_exploration("manual_goal")
++        else:
++            refresh(self)
++        self._planning=True
++        try:
++            status=super().plan()
++        finally:
++            self._planning=False
++        trip=(self.decision or {}).get("relay")
++        if trip:
++            step=predict(self.measured,self.path,self.word)
++            if (self.mode!="exploration" or not status["ok"]
++                    or check_motion(self.mission.layer,self.measured,step)[0]!="ok"
++                    or control_count(self.path)+self.mission.version-trip["start_version"]!=trip["ticks"]):
++                raise ValueError("unbound relay control")
++            self.expected=self.mission.version+1,advance(self.measured,step),bool(step[0])
++            # Only the approved head enters word/path/global_path. Do not expose
++            # the raw denied menu or the unissued word in public status either.
++            status["exploration_choice"]={k:v for k,v in status["exploration_choice"].items() if k!="route_audit"}
++            status.update(goal_type="relay", relay_profile=self.relay_mode,
++                relay={k:trip[k] for k in ("end","ticks","left_ticks","local_gain","whole_gain",
++                       "start_version","ledger_sha256","remote_predicted_count")},
++                relay_measured_since_dispatch=len(self.mission.measured_seen)-trip["start_measured_cells"])
++        if self._revoked:
++            status["relay_revoked"]=self._revoked
++        if self.gate_events:
++            status["relay_gate_events"],self.gate_events=self.gate_events,[]
++        self._prepared=self._stamp()
++        return status
+--- /dev/null
++++ b/src/scout_exploration/scout_exploration/tick_bound.py
+@@ -0,0 +1,76 @@
++"""Terrain-independent lower bound for a second station in the sealed trial.
++
++Inputs are lattice XY, 16-way body heading and optional gear. The caller
++prices the already checked first leg (with ingress and acknowledgement)
++separately. No map, speculative motion, receipt or later frame is read.
++"""
++from functools import lru_cache
++from math import atan2, ceil, hypot, remainder, tau
++
++
++V = ((1,0),(2,1),(1,1),(1,2),(0,1),(-1,2),(-1,1),(-2,1),
++     (-1,0),(-2,-1),(-1,-1),(-1,-2),(0,-1),(1,-2),(1,-1),(2,-1))
++ANGLE = tuple(atan2(y,x) for x,y in V)
++MOVE = tuple(ceil(.04*hypot(x,y)/.06-1.e-9) for x,y in V)
++PIVOT = tuple(ceil(abs(remainder(ANGLE[(i+1)%16]-a,tau))/.12-1.e-9)
++              for i,a in enumerate(ANGLE))
++
++
++def _spin(h,k):
++    up=sum(PIVOT[(h+j)%16] for j in range((k-h)%16))
++    return min(up,sum(PIVOT)-up)
++
++
++TURN=tuple(tuple(_spin(h,k) for k in range(16)) for h in range(16))
++
++
++def cross(a,b):
++    return a[0]*b[1]-a[1]*b[0]
++
++
++@lru_cache(maxsize=256)
++def _axis_costs(h,k):
++    # Headings i and i+8 permit the same translations, with opposite gear.
++    # The turn costs must still be evaluated at the actual body headings.
++    axes=[]
++    for i,a in enumerate(V[:8]):
++        one=min(TURN[h][p]+TURN[p][k] for p in (i,i+8))
++        axes.append((a,MOVE[i],None,0,0,one))
++        for j in range(i+1,8):
++            b=V[j]
++            both=min(TURN[p][q]+min(TURN[h][p]+TURN[q][k],TURN[h][q]+TURN[p][k])
++                     for p in (i,i+8) for q in (j,j+8))
++            axes.append((a,MOVE[i],b,MOVE[j],abs(cross(a,b)),both))
++    return axes
++
++
++def lower_ticks(start, goal):
++    """Admissible lattice-leg ticks including exactly one arrival ACK.
++
++    For any feasible word retain the set of headings it visits. Relax the
++    integer F/R counts to nonnegative reals, with two displacement equalities.
++    A minimum-cost basic solution has at most two nonzero counts. Visiting
++    those headings cannot cost more than all the turns of the original word.
++    Enumerate the two orders and opposite body headings, ignoring terrain and
++    gear constraints. Round up once on the total fractional translation cost.
++    """
++    x,y,h=start[:3]
++    u,v,k=goal[:3]
++    d=(u-x,v-y)
++    if not any(d):
++        return TURN[h][k]+1
++    best=None
++    for a,ca,b,cb,det,rotation in _axis_costs(h,k):
++        if b is None:
++            if cross(d,a):
++                continue
++            # A single lattice vector moves max(|dx|,|dy|) cells in exactly
++            # that many ticks, including the split tail of a (2,1) atom.
++            translation=max(abs(d[0]),abs(d[1]))
++        else:
++            cost=abs(cross(d,b))*ca+abs(cross(a,d))*cb
++            translation=(cost+det-1)//det
++        ticks=rotation+translation+1
++        if best is None or ticks<best:
++            best=ticks
++    return best
+--- a/src/scout_navigation/scout_navigation/engine.py
++++ b/src/scout_navigation/scout_navigation/engine.py
+@@ -203,7 +203,11 @@
+         if prefix_profile not in ("progress","detour","probe","sensor"):
+             raise ValueError("prefix_profile must be progress, detour, probe or sensor")
+         self.prefix_profile, self.detours = prefix_profile, None
+-        self.goal = parse_goal(goal)
++        self.reselect = goal == "auto_reselect"
++        if self.reselect and (sim_prior or mode != "navigation"):
++            raise ValueError("auto_reselect requires replay navigation without a simulation prior")
++        self._supported_stop = self._takeover = None
++        self.goal = parse_goal("auto" if self.reselect else goal)
+         if prefix_profile == "sensor":
+             if not (sim_prior and mode == "navigation" and isinstance(self.goal, tuple)
+                     and scanner_profile == "aede_planar_helios"):
+@@ -230,6 +234,7 @@
+         self.untraversed_cells = 0
+         self.last_exec = "idle"
+         self.issued_ns = self.issued_version = None
++        self._interrupted_issue = None
+         self.target = None
+         self.path = []
+         self.target_locked = False
+@@ -302,7 +307,32 @@
+             failures.append((t, plan["status"]))
+         return dict(ok=False, status="no_verified_hub", auto_failures=failures)
+ 
++    def interrupt_exploration(self, reason):
++        """Withdraw an exploration dispatch without reporting a failed visit.
++
++        The caller owns mode and goal arbitration. Keep the current measured
++        ingress, map, graph, visit history and execution evidence intact.
++        """
++        if reason not in ("manual_goal", "return_home", "input_rejected"):
++            raise ValueError("unknown exploration interruption")
++        if self.issued_ns is not None or self.issued_version is not None:
++            self._interrupted_issue = (self.issued_ns, self.issued_version)
++        self.issued_ns = self.issued_version = None
++        self.path, self.hubs, self.word = [], [], ""
++        self.target, self.target_locked = None, False
++        self.intermediate = self.prefix_source = self.decision = self.result = None
++        self.terminal_word, self.terminal_evidence = "", None
++        self.last_exec = "idle"
++
+     def feedback(self, state, path_stamp_ns=None, version=None):
++        # A same-map takeover may reissue the exact same clock/version pair.
++        # No external report can identify which of those dispatches it names.
++        # Internal invalidation has neither field and remains available.
++        if self._interrupted_issue is not None and (path_stamp_ns is not None or version is not None):
++            old_ns, old_version = self._interrupted_issue
++            if ((path_stamp_ns is None or path_stamp_ns == old_ns) and
++                    (version is None or version == old_version)):
++                return False
+         if path_stamp_ns is not None and path_stamp_ns != self.issued_ns:
+             return False
+         if version is not None and version != self.issued_version:
+@@ -542,7 +572,63 @@
+             return self._approach(goal,result)
+         return result
+ 
++    def manual_goal(self, goal):
++        """A user goal or cancellation ends automatic selection for this mission."""
++        if goal != "":
++            quantize(goal)
++        if self.reselect or self._takeover is not None:
++            previous = self._takeover["old_goal"] if self._takeover else self.target
++            self._takeover = dict(enabled=False, event="manual" if goal else "cancelled",
++                                  old_goal=previous, new_goal=goal or None)
++        self.reselect = self.target_locked = False
++        self._supported_stop = None
++        self.mode, self.goal = "navigation", goal
++        if not goal:
++            self.target = None
++
+     def plan(self):
++        if not self.reselect:
++            row = self._plan_once()
++            if self._takeover is not None:
++                row["auto_selection"], self._takeover = self._takeover, None
++            return row
++
++        started = perf_counter()
++        m = self.mission
++        old = self.goal if self.target_locked else None
++        row = self._plan_once()
++        event = dict(enabled=True, old_goal=old, event="held" if old else "search")
++        # Only a previously supported, still-locked exact stop can lose support.
++        # An ingress, edge, direction or search failure alone cannot release it.
++        supported = None
++        if old is not None:
++            body = geometry((0., 0.), (*old, 0), (0., 0.))[0]
++            missing = body - m.layer.support
++            supported = not missing
++            if missing and self._supported_stop == (m.version-1, old):
++                if row["ok"] or self.path or self.hubs or self.word:
++                    raise RuntimeError("plan retained a route to an unsupported stop")
++                event.update(event="released", reason="stop_support_lost",
++                             old_status=row["status"], old_why=row["why"], old_stats=row["stats"],
++                             missing_cells=len(missing), first_missing=min(missing))
++                self.goal, self.target, self.target_locked = "auto", None, False
++                row = self._plan_once()  # same mission version, no second ingest or publication
++        self._supported_stop = None
++        if self.target_locked:
++            if event["event"] == "released":
++                event["event"] = "reselected"
++            elif old is None:
++                event["event"] = "locked"
++            if self.goal != old:
++                body = geometry((0., 0.), (*self.goal, 0), (0., 0.))[0]
++                supported = body <= m.layer.support
++            if supported:
++                self._supported_stop = m.version, self.goal
++        row["auto_selection"] = dict(event, new_goal=self.target)
++        row["planner_ms"] = round(1000*(perf_counter()-started), 2)
++        return row
++
++    def _plan_once(self):
+         started = perf_counter()
+         m, g = self.mission, self.graph
+         conflict = self._goal_blocked()
+--- /dev/null
++++ b/src/scout_navigation/scout_navigation/handoff.py
+@@ -0,0 +1,88 @@
++"""Arbitrate exploration, timed return and manual goals on matched simulator maps."""
++from decimal import Decimal, InvalidOperation, ROUND_CEILING
++
++from scout_navigation.lattice import S
++
++
++RELAY_PROFILES = ("off", "rolling", "truncate", "arrival")
++
++
++def deadline_ns(value):
++    """Zero disables return. Round up to avoid an early switch."""
++    try:
++        seconds = Decimal(str(value))
++    except InvalidOperation as exc:
++        raise ValueError("invalid return_after_s") from exc
++    if not seconds.is_finite() or not 0 <= seconds <= Decimal(2**63-1) / 10**9:
++        raise ValueError("return_after_s must be finite, nonnegative and fit nanoseconds")
++    return int((seconds * 10**9).to_integral_value(rounding=ROUND_CEILING))
++
++
++def check_options(seconds, relay, *, exploration, policy, search, update, goal):
++    delay = deadline_ns(seconds)
++    if relay not in RELAY_PROFILES:
++        raise ValueError("unknown relay_profile")
++    if not delay and relay == "off":
++        return delay
++    if not exploration or goal not in ("", "manual"):
++        raise ValueError("return_after_s and relay_profile require simulated exploration without an initial goal")
++    if relay != "off" and (policy, search, update) != ("rate_path_ticks", "baseline", "full"):
++        raise ValueError("relay_profile requires rate_path_ticks, baseline search and full updates")
++    return delay
++
++
++class Handoff:
++    """Bind one home pose to v1. Never issue another path from a goal callback."""
++    def __init__(self, delay):
++        self.delay = delay
++        self.home = self.start = self.trigger = self.switch_version = None
++        self.initial_cells = self.home_z = None
++        self.phase = "exploration"
++        self.pending = None
++        self.error = None
++
++    def request(self, engine, goal, error=None):
++        engine.interrupt_exploration("input_rejected" if error else "manual_goal")
++        # No further exploration or return may supersede a manual request.
++        self.phase = "cancelled" if error else "manual"
++        self.pending, self.error = goal, error
++        if error:
++            engine.manual_goal("")
++
++    def on_map(self, engine, *, height=None):
++        m = engine.mission
++        if self.start is None:
++            if m.version != 1:
++                raise ValueError("missing initial exploration map")
++            self.start = m.ns
++            self.home = tuple(engine.measured[:3])
++            self.home_z = height
++            if hasattr(m, "measured_seen"):
++                self.initial_cells = len(m.measured_seen)
++        if self.pending is not None:
++            goal, error = self.pending, self.error
++            self.pending = self.error = None
++            self.switch_version = m.version
++            if error:
++                raise ValueError(error)
++            engine.manual_goal(goal)
++        elif self.phase == "exploration" and self.delay and m.ns - self.start >= self.delay:
++            engine.interrupt_exploration("return_home")
++            engine.manual_goal(self.home)
++            self.phase, self.trigger, self.switch_version = "return_home", m.ns, m.version
++
++    def annotate(self, row, mission=None):
++        if not self.delay and self.phase == "exploration":
++            return
++        row["handoff"] = dict(phase=self.phase, home=self.home, start_ns=self.start,
++                              return_after_ns=self.delay, return_trigger_ns=self.trigger,
++                              switch_version=self.switch_version)
++        info = row["handoff"]
++        if self.home_z is not None:
++            info["home_z"] = self.home_z
++        if mission is not None and self.initial_cells is not None and "measured_cells" in row:
++            # Current direct support may expire. It is distinct from unique measured coverage.
++            info.update(initial_measured_cells=self.initial_cells,
++                        initial_measured_m2=round(self.initial_cells*S**2, 5),
++                        gained_measured_m2=round((row["measured_cells"]-self.initial_cells)*S**2, 5),
++                        active_prior_only_cells=len(mission.layer.support)-len(mission.direct))
+--- a/src/scout_navigation/scout_navigation/messages.py
++++ b/src/scout_navigation/scout_navigation/messages.py
+@@ -182,6 +182,20 @@
+     return out
+ 
+ 
++def prior_marker(header, mission, z, body):
++    """Only cells of this plan's body sweep supported solely by the fixed simulation prior."""
++    mark = Marker(header=header, ns="prior_only_sweep", id=0, type=Marker.POINTS, action=Marker.DELETE)
++    mark.pose.orientation.w = 1.
++    mark.scale.x = mark.scale.y = T.S * .82
++    mark.color.r, mark.color.g, mark.color.b, mark.color.a = .78, .56, 1., .77
++    mark.points = [Point(x=float(i)*T.S, y=float(j)*T.S, z=float(z))
++                   for i, j in sorted(q for q in body if q in mission.prior
++                                      and q not in mission.direct and q not in mission.veto)]
++    if mark.points:
++        mark.action = Marker.ADD
++    return mark
++
++
+ def markers(header, engine, z):
+     m, g = engine.mission, engine.graph
+     out = MarkerArray()
+--- a/src/scout_navigation/scout_navigation/node.py
++++ b/src/scout_navigation/scout_navigation/node.py
+@@ -9,12 +9,14 @@
+ from nav_msgs.msg import OccupancyGrid, Odometry, Path
+ from rclpy.executors import ExternalShutdownException
+ from rclpy.node import Node
++from rclpy.serialization import serialize_message
+ from rclpy.qos import DurabilityPolicy, QoSProfile
+ from std_msgs.msg import Header, String
+-from visualization_msgs.msg import MarkerArray
+-
+-from .engine import Engine
+-from .messages import decode_grid, markers, observed, path, stamp_ns, stamped, xytheta
++from visualization_msgs.msg import Marker, MarkerArray
++
++from .engine import Engine, swept_cells
++from .handoff import Handoff, check_options
++from .messages import decode_grid, markers, observed, path, prior_marker, stamp_ns, stamped, xytheta
+ 
+ 
+ def reliable(depth=1, durable=True):
+@@ -24,6 +26,51 @@
+ 
+ def record(row):
+     return String(data=json.dumps(row, allow_nan=False, separators=(",", ":")))
++
++
++class DispatchError(Exception):
++    """A writer may already have delivered a command. Never issue a replacement ACK."""
++
++
++def prepared(out, messages):
++    """Check every key, ROS type and serialization before registering a dispatch."""
++    batch = []
++    for key, msg in messages.items():
++        writer = out[key]
++        if not isinstance(msg, getattr(writer, "msg_type", type(msg))):
++            raise TypeError("wrong ROS message type for " + key)
++        serialize_message(msg)
++        batch.append((key, writer, msg))
++    return batch
++
++
++def replay_revision(node):
++    """Number output sets separately when multiple requests use the same map."""
++    if getattr(node, "_sent_map", None) == node.last:
++        return node._view_revision + 1
++    return 0
++
++
++def dispatch(node, batch, log=None):
++    """Transport errors are fatal. A partial publication cannot be rolled back."""
++    if getattr(node, "handoff", None) and getattr(node, "_sent_map", None) == node.last:
++        raise DispatchError(f"duplicate exploration dispatch for map {node.last}")
++    if not node.sim:
++        node._view_revision = replay_revision(node)
++    node._sent_map = node.last
++    try:
++        for key, writer, message in batch:
++            writer.publish(message)
++        if log is not None:
++            key = "log"
++            node.get_logger().info(log)
++    except Exception as exc:
++        node._uncertain_map = node.last
++        error = f"Dispatch failed at {key} on map {node.last}. Delivery may be partial, stopping without reissue"
++        try:
++            node.get_logger().error(error)
++        finally:
++            raise DispatchError(error) from exc
+ 
+ 
+ class Planner(Node):
+@@ -33,14 +80,28 @@
+             return self.declare_parameter(name, default).value
+         self.frame = param("frame_id", "map")
+         self.sim = param("sim_prior", False)
+-        self.e = Engine(param("default_goal", ""), sim_prior=self.sim,
+-                        mode=param("mode", "navigation"), policy=param("policy", "pair"),
+-                        search_profile=param("search_profile", "baseline"),
+-                        prefix_profile=param("prefix_profile", "progress"),
+-                        update_profile=param("update_profile", "full"),
+-                        scanner_profile=param("scanner_profile", ""),
+-                        recovery_profile=param("recovery_profile", "none"),
+-                        terminal_profile=param("terminal_profile", "none"))
++        goal, mode = param("default_goal", ""), param("mode", "navigation")
++        options = dict(sim_prior=self.sim, mode=mode, policy=param("policy", "pair"),
++                       search_profile=param("search_profile", "baseline"),
++                       prefix_profile=param("prefix_profile", "progress"),
++                       update_profile=param("update_profile", "full"),
++                       scanner_profile=param("scanner_profile", ""),
++                       recovery_profile=param("recovery_profile", "none"),
++                       terminal_profile=param("terminal_profile", "none"))
++        self.relay_profile = param("relay_profile", "off")
++        exploration = self.sim and mode == "exploration"
++        delay = check_options(param("return_after_s", "0"), self.relay_profile,
++                              exploration=exploration, policy=options["policy"],
++                              search=options["search_profile"], update=options["update_profile"], goal=goal)
++        if (delay or self.relay_profile != "off") and (
++                self.context.get_domain_id() != 77 or not self.get_parameter("use_sim_time").value):
++            raise ValueError("exploration handoff requires local AEDE domain 77 and simulated time")
++        self.handoff = Handoff(delay) if exploration and self.context.get_domain_id() == 77 else None
++        if self.relay_profile == "off":
++            self.e = Engine(goal, **options)
++        else:
++            from scout_exploration.runtime import make_engine
++            self.e = make_engine(goal, relay_profile=self.relay_profile, **options)
+         if self.e.terminal_profile == "evidence" and self.context.get_domain_id() != 77:
+             raise ValueError("terminal evidence requires the local AEDE simulation domain 77")
+         if self.e.prefix_profile == "sensor" and self.context.get_domain_id() != 77:
+@@ -89,15 +150,24 @@
+             v = odom.twist.twist.linear.x
+             gear = (1 if v > 0. else -1) if isfinite(v) and abs(v) > .025 else None
+             self.e.ingest(decode_grid(grid), measured, gear=gear)
++            if self.sim and getattr(self, "handoff", None):
++                self.handoff.on_map(self.e, height=self.z)
+             self.publish()
+-        except (ValueError, KeyError, RuntimeError, ImportError, AssertionError) as exc:
++        except (ValueError, KeyError, RuntimeError, ImportError, AssertionError, TypeError, OverflowError) as exc:
+             self.reject(exc)
+ 
+     def execution(self, msg):
+         try:
+             event = json.loads(msg.data)
+-            self.e.feedback(event["state"], int(event["path_stamp_ns"]),
+-                            event.get("source_version", event.get("version")))
++            if getattr(self, "relay_profile", "off") != "off":
++                if (not isinstance(event, dict) or type(event.get("path_stamp_ns")) is not int
++                        or type(event.get("source_version")) is not int):
++                    # Path may precede ACK. An unbound status cannot authorize a relay.
++                    return
++                self.e.feedback(event["state"], event["path_stamp_ns"], event["source_version"])
++            else:
++                self.e.feedback(event["state"], int(event["path_stamp_ns"]),
++                                event.get("source_version", event.get("version")))
+         except (ValueError, KeyError, TypeError, ImportError) as exc:
+             self.get_logger().error(f"Execution feedback rejected: {exc}")
+ 
+@@ -105,18 +175,23 @@
+         try:
+             if msg.header.frame_id != self.frame:
+                 raise ValueError("goal must be in "+self.frame)
+-            self.e.goal = xytheta(msg.pose)
+-            self.e.target_locked = False
+-            self.e.mode = "navigation"
++            target = xytheta(msg.pose)
++            if self.sim and getattr(self, "handoff", None):
++                self.handoff.request(self.e, target)
++                return
++            self.e.manual_goal(target)
+             if self.sim and self.e.path:
+                 self.e.feedback("invalidated")
+             if self.e.mission and self.e.mission.ns == self.last:
+                 self.publish()
+-        except (ValueError, KeyError, RuntimeError, ImportError, AssertionError) as exc:
++        except (ValueError, KeyError, RuntimeError, ImportError, AssertionError, TypeError, OverflowError) as exc:
+             # Invalid user input cancels a previous goal, including a queued
+             # automatic selection. It may never silently resume on the next scan.
+-            self.e.mode, self.e.goal, self.e.target = "navigation", "", None
+-            self.e.target_locked = False
++            if self.sim and getattr(self, "handoff", None):
++                self.handoff.request(self.e, "", str(exc))
++                self.get_logger().error(f"Invalid goal: {exc}")
++                return
++            self.e.manual_goal("")
+             if self.header:
+                 self.reject(exc)
+             else:
+@@ -131,7 +206,11 @@
+         return self.header
+ 
+     def reject(self, exc):
++        if getattr(self, "_uncertain_map", None) == self.last:
++            raise DispatchError(f"cannot retract a partial dispatch on map {self.last}") from exc
+         self.get_logger().error(str(exc))
++        if self.sim and getattr(self, "handoff", None):
++            self.e.interrupt_exploration("input_rejected")
+         self.e.path, self.e.hubs, self.e.word = [], [], ""
+         self.e.issued_ns = self.e.issued_version = None
+         h = self.issue_header()
+@@ -139,33 +218,58 @@
+                    search_profile=self.e.search_profile,
+                    plan_ns=stamp_ns(h), version=self.e.mission.version if self.e.mission else 0,
+                    word="", path_poses=0)
+-        for k in ("path", "global_path"):
+-            self.out[k].publish(Path(header=h))
+-        self.out["actions"].publish(record(row))
+-        self.out["navigation_status"].publish(record(row))
++        if self.sim and getattr(self, "handoff", None):
++            self.handoff.annotate(row)
++        refusal = record(row)
++        messages = dict(path=Path(header=h), global_path=Path(header=h), actions=refusal)
++        if getattr(self, "_roadmap_visible", False):
++            # The last measured track is historical evidence. Clear only the proposed geometry.
++            for topic in ("roadmap", "exploration_targets"):
++                messages[topic] = MarkerArray(markers=[Marker(header=h, action=Marker.DELETEALL)])
++        if not self.sim:
++            if self.e.mission and self.e.mission.ns == self.last:
++                row.update(map_ns=self.last, replay_revision=replay_revision(self))
++            else:
++                row["unmatched_input"] = True
++        messages["navigation_status"] = record(row) if not self.sim else refusal
++        dispatch(self, prepared(self.out, messages))
++        self._roadmap_visible = False
+ 
+     def publish(self):
+         e, h = self.e, self.header
+         row = e.plan()
+         issue = self.issue_header()
+         row.update(map_ns=self.last, plan_ns=stamp_ns(issue))
++        if self.sim and getattr(self, "handoff", None):
++            self.handoff.annotate(row, e.mission)
++        if not self.sim:
++            row["replay_revision"] = replay_revision(self)
++        roadmap, candidates = markers(h, e, self.z+.13)
++        if self.sim and row.get("prior_cells"):
++            # The body envelope and directional readers have different support tests.
++            body = swept_cells(e.path, e.word) if row.get("swept_prior_cells") else ()
++            mark = prior_marker(h, e.mission, self.z+.18, body)
++            roadmap.markers.append(mark)
++            row["prior_sweep_marked"] = len(mark.points)
++        messages = dict(observed=observed(h, e.mission, self.z-.02),
++                        untraversed=observed(h, e.mission, self.z+.01, undriven=True),
++                        trajectory=path(h, e.trajectory, self.z+.06), roadmap=roadmap,
++                        exploration_targets=candidates)
++        if e.target is not None:
++            messages["goal"] = stamped(h, e.target, self.z+.15)
++        messages.update(global_path=path(issue, e.hubs, self.z+.16),
++                        actions=record({k: row[k] for k in ("stamp_ns", "plan_ns", "version", "ok", "word")}),
++                        path=path(issue, e.path, self.z), navigation_status=record(row))
++        log = (f"v{row['version']} t={self.last} {row['status']}, "
++               f"{row['sites']} hubs, {row['path_poses']} poses, "
++               f"{row['map_ms']:.0f}+{row['planner_ms']:.0f} ms")
++        batch = prepared(self.out, messages)
+         e.issued_ns, e.issued_version = stamp_ns(issue), e.mission.version
+-        roadmap, candidates = markers(h, e, self.z+.13)
+-        self.out["observed"].publish(observed(h, e.mission, self.z-.02))
+-        self.out["untraversed"].publish(observed(h, e.mission, self.z+.01, undriven=True))
+-        self.out["trajectory"].publish(path(h, e.trajectory, self.z+.06))
+-        self.out["roadmap"].publish(roadmap)
+-        self.out["exploration_targets"].publish(candidates)
+-        if e.target is not None:
+-            self.out["goal"].publish(stamped(h, e.target, self.z+.15))
+-        self.out["global_path"].publish(path(issue, e.hubs, self.z+.16))
+-        self.out["actions"].publish(record({k: row[k] for k in
+-                                             ("stamp_ns", "plan_ns", "version", "ok", "word")}))
+-        self.out["path"].publish(path(issue, e.path, self.z))
+-        self.out["navigation_status"].publish(record(row))
+-        self.get_logger().info(f"v{row['version']} t={self.last} {row['status']}, "
+-                               f"{row['sites']} hubs, {row['path_poses']} poses, "
+-                               f"{row['map_ms']:.0f}+{row['planner_ms']:.0f} ms")
++        bind = getattr(e, "bind_issue", None)
++        if bind is not None:
++            bind(e.issued_ns, e.issued_version)
++        dispatch(self, batch, log)
++        self._roadmap_visible = True
+ 
+ 
+ def main(args=None):
+--- /dev/null
++++ b/src/scout_navigation/test/test_handoff.py
+@@ -0,0 +1,331 @@
++"""Exercise actual ROS callbacks without DDS, simulator or a vehicle command."""
++from collections import OrderedDict
++from hashlib import sha256
++import json
++import math
++from pathlib import Path
++from types import SimpleNamespace
++
++import pytest
++import rclpy
++from rclpy.serialization import deserialize_message
++from grid_map_msgs.msg import GridMap
++from nav_msgs.msg import Odometry
++from std_msgs.msg import String
++from scout_navigation.engine import Engine
++from scout_navigation.handoff import Handoff, deadline_ns
++from scout_navigation.messages import stamp_ns, stamped, xytheta
++from scout_navigation.node import Planner
++
++
++class Sink:
++    def __init__(self, key, records):
++        self.key, self.records = key, records
++        self.sent = []
++
++    def publish(self, msg):
++        self.records.append(self.key)
++        self.sent.append(msg)
++
++
++class Harness:
++    join, grid, odom = Planner.join, Planner.grid, Planner.odom
++    goal, publish, reject, execution = Planner.goal, Planner.publish, Planner.reject, Planner.execution
++
++    def __init__(self, delay="0", engine=None):
++        assert not rclpy.ok()
++        self.sim, self.last, self.header, self.frame, self.z = True, -1, None, "map", 0.
++        self.maps, self.odoms = OrderedDict(), OrderedDict()
++        self.e = engine or Engine(mode="exploration", sim_prior=True, policy="rate_path_ticks")
++        self.handoff, self.relay_profile = Handoff(deadline_ns(delay)), "off"
++        self.records, self.errors = [], []
++        self.out = {k: Sink(k, self.records) for k in ("path", "global_path", "trajectory", "observed",
++                    "untraversed", "roadmap", "goal", "exploration_targets", "actions", "navigation_status")}
++
++    def issue_header(self):
++        return self.header
++
++    def get_logger(self):
++        return SimpleNamespace(info=lambda _: None, error=self.errors.append)
++
++    def feed(self, page):
++        ht, odom = page
++        count = len(self.out["navigation_status"].sent)
++        pair = [(self.grid, ht), (self.odom, odom)]
++        for fn, msg in pair[::1 if count % 2 else -1]:
++            fn(msg)
++        self.grid(ht)
++        self.odom(odom)
++        row = json.loads(self.out["navigation_status"].sent[-1].data)
++        for key in ("navigation_status", "actions", "path", "global_path"):
++            assert len(self.out[key].sent) == count + 1
++        assert row["stamp_ns"] == row["plan_ns"] == stamp_ns(ht.header)
++        assert len(self.out["path"].sent[-1].poses) == row["path_poses"]
++        assert row["ok"] == bool(self.e.path)
++        return row
++
++
++@pytest.fixture
++def page():
++    root = Path("/mnt/data/scout_research_20261219/tunnel_main_01")
++    if not root.is_dir():
++        pytest.skip("Requires the archived Tunnel observations")
++    log = root / "arrival.jsonl"
++    assert sha256(log.read_bytes()).hexdigest() == "a5cca5aaf606e7073892122bc607a1697e889c18852c3fca3a31e2a5cc31273a"
++    index = {r["file"]: r["sha256"] for r in map(json.loads, log.read_bytes().splitlines())}
++    def read(n):
++        def get(k, cls):
++            path = root / "wire" / f"{n:04}_{k}.cdr"
++            raw = path.read_bytes()
++            assert sha256(raw).hexdigest() == index[path.name]
++            return deserialize_message(raw, cls)
++        return get("ht", GridMap), get("odom", Odometry)
++    return read
++
++
++@pytest.mark.parametrize("value", ["-1", "nan", "inf", "bad", "1e100", "True"])
++def test_duration_guards(value):
++    with pytest.raises(ValueError, match="return_after_s"):
++        deadline_ns(value)
++
++
++def test_initial_measured_pose_and_clock_not_prior_origin():
++    # Deliberately use an off-grid pose and a nonzero initial stamp.
++    pose = (-.1698, 1.2201, -.232)
++    calls = []
++    m = SimpleNamespace(ns=5_100_000_000, version=1)
++    e = SimpleNamespace(measured=(*pose, -1), mission=m, interrupt_exploration=calls.append,
++                        manual_goal=calls.append)
++    h = Handoff(deadline_ns("0.1000000001"))
++    h.on_map(e)
++    m.ns += 100_000_000
++    m.version += 1
++    e.measured = (0., 0., 0., 0)
++    h.on_map(e)
++    assert calls == []
++    m.ns += 200_000_000
++    m.version += 1
++    h.on_map(e)
++    h.on_map(e)
++    assert calls == ["return_home", pose]
++    assert (h.trigger, h.switch_version) == (5_400_000_000, 3)
++
++
++def test_real_first_motion_handoff_once_and_new_map_manual(page):
++    h = Harness("0.2")
++    first = h.feed(page(1))
++    m, g, trail = h.e.mission, h.e.graph, h.e.trajectory
++    assert first["handoff"]["phase"] == "exploration" and first["ok"]
++    previous = h.feed(page(2))
++    assert previous["handoff"]["phase"] == "exploration" and h.e.decision
++    history = m._scout_exploration
++    old = (history.serial, history.reported, dict(history.cooldown))
++    row = h.feed(page(3))
++    d = row["handoff"]
++    assert (d["phase"], d["start_ns"], d["return_trigger_ns"], d["switch_version"]) == (
++        "return_home", 100_000_000, 300_000_000, 3)
++    assert row["requested_goal"] == d["home"] == first["measured_pose"][:3]
++    assert h.e.decision is None and "goal_type" not in row and not row["revalidated"]
++    assert row["ok"] and not row["at_final_goal"] and not row["intermediate"]
++    assert math.dist(h.e.path[0], h.e.measured[:3]) < 1.e-9 and math.dist(h.e.path[-1], h.e.goal) < 1.e-9
++    assert all(mark.action == mark.DELETE for mark in h.out["exploration_targets"].sent[-1].markers)
++    assert m is h.e.mission and trail is h.e.trajectory and g is h.e.graph and len(trail) == 3
++    assert old == (history.serial, history.reported, history.cooldown)
++    h.goal(stamped(h.header, (-.4, .08, 0.), 0.))
++    h.goal(stamped(h.header, (-.3, .02, .03), 0.))
++    assert not h.e.path and h.e.issued_ns is None and len(h.out["path"].sent) == 3
++    manual = h.feed(page(4))
++    assert manual["handoff"]["phase"] == "manual" and manual["handoff"]["switch_version"] == 4
++    assert manual["requested_goal"] == pytest.approx([-.3, .02, .03])
++    assert h.feed(page(5))["handoff"]["phase"] == "manual"
++    assert not h.errors and not rclpy.ok()
++
++
++def test_invalid_goal_cancels_timer_and_never_reissues_same_map(page):
++    h = Harness(".1")
++    h.feed(page(1))
++    msg = stamped(h.header, (-.03, .2, 0.), 0.)
++    h.goal(msg)
++    msg.header.frame_id = "wrong"
++    h.goal(msg)
++    assert len(h.out["path"].sent) == 1 and not h.e.path and h.e.goal == ""
++    row = h.feed(page(2))
++    assert not row["ok"] and row["status"] == "input_rejected" and row["handoff"]["phase"] == "cancelled"
++    row = h.feed(page(3))
++    assert not row["ok"] and row["status"] == "waiting_goal" and row["handoff"]["return_trigger_ns"] is None
++
++
++def test_bad_map_never_contributes_a_dispatch_or_changes_timer(page):
++    h = Harness(".1")
++    h.feed(page(1))
++    bad = page(2)
++    bad[1].child_frame_id = "wrong"
++    rejected = h.feed(bad)
++    assert rejected["status"] == "input_rejected" and not h.e.path and h.e.decision is None
++    assert h.e.issued_ns is None and not h.out["global_path"].sent[-1].poses
++    now = h.feed(page(3))
++    assert now["handoff"]["return_trigger_ns"] == 300_000_000 and now["version"] == 2
++    assert len(h.e.trajectory) == 2 and not h.e.mission._scout_exploration.cooldown
++
++
++def test_hook_precedes_publication_and_unbound_feedback_is_ignored(page):
++    h = Harness()
++    h.relay_profile = "rolling"
++    observed = []
++    def bind(ns, v):
++        assert (ns, v) == (h.e.issued_ns, h.e.issued_version)
++        assert not h.records
++        observed.append(("bound", ns, v))
++    h.e.bind_issue = bind
++    row = h.feed(page(1))
++    assert "handoff" not in row
++    assert observed == [("bound", 100_000_000, 1)]
++    h.e.feedback = lambda *args: observed.append(args)
++    event = dict(state="reached", path_stamp_ns=100_000_000, source_version=1)
++    for invalid in (dict(version=1), dict(source_version=True), dict(source_version=1.0),
++                    dict(source_version=None), dict(path_stamp_ns=1.e8), dict(path_stamp_ns=True)):
++        request = dict(event, **invalid)
++        if "version" in invalid:
++            del request["source_version"]
++        h.execution(String(data=json.dumps(request)))
++    assert len(observed) == 1
++    h.execution(String(data=json.dumps(event)))
++    assert observed[-1] == ("reached", 100_000_000, 1)
++
++
++@pytest.mark.parametrize("profile", ["rolling", "truncate", "arrival"])
++def test_real_relay_engine_standard_first_issue_return_and_cancellation(page, profile):
++    import sys
++    from scout_exploration.runtime import make_engine
++    e = make_engine(mode="exploration", sim_prior=True, policy="rate_path_ticks", relay_profile=profile)
++    h = Harness(".1", e)
++    h.relay_profile = profile
++    first = h.feed(page(1))
++    assert e._active is not None and first["ok"] and first["goal_type"] != "relay"
++    assert e.decision and "relay" not in e.decision
++    prior = e.issued_ns, e.issued_version
++    now = h.feed(page(2))
++    assert now["handoff"]["phase"] == "return_home" and now["ok"] and e._active is not None
++    assert e.issued_version == 2 and e.decision is e.pending is e.expected is None
++    assert e.mode == "navigation" and e.path and not e.feedback("reached", *prior)
++    bad = stamped(h.header, (-.1, .2, 0.), 0.)
++    bad.header.frame_id = "odom"
++    h.goal(bad)
++    assert e.pending is e.expected is e._active is e._prepared is None
++    reject = h.feed(page(3))
++    assert reject["status"] == "input_rejected" and not e.path and e.issued_ns is None
++    empty = h.feed(page(4))
++    assert empty["status"] == "waiting_goal" and not e.path and e._active is not None
++    assert not e.feedback("reached", *prior)
++    assert not any(name.split(".")[-1] in ("study_record", "trial_order", "cut_audit", "relay_trace_tools")
++                   for name in sys.modules)
++
++
++def test_failed_binding_rejects_before_any_route(page):
++    from scout_exploration.runtime import make_engine
++    e = make_engine(mode="exploration", sim_prior=True, policy="rate_path_ticks", relay_profile="rolling")
++    h = Harness(".1", e)
++    h.relay_profile = "rolling"
++    original = e.bind_issue
++    e.bind_issue = lambda ns, version: original(ns, version + 1)
++    row = h.feed(page(1))
++    assert row["status"] == "input_rejected" and "mismatched dispatch" in row["why"]
++    assert h.records == ["path", "global_path", "actions", "navigation_status"]
++    assert not h.out["path"].sent[-1].poses and not h.out["global_path"].sent[-1].poses
++    assert e.pending is e.expected is e._active is e._prepared is e.issued_ns is None
++    assert not e.decision and not e.mission._scout_exploration.cooldown
++    e.bind_issue = original
++    assert h.feed(page(2))["handoff"]["phase"] == "return_home"
++
++
++def test_serialization_rejected_before_binding_or_any_motion(page, monkeypatch):
++    import scout_navigation.node as transport
++    h = Harness()
++    real = transport.serialize_message
++    seen = []
++    def fail_approved_status(message):
++        if isinstance(message, String):
++            row = json.loads(message.data)
++            if row.get("ok") and "sites" in row:
++                raise TypeError("status serialization failure")
++        return real(message)
++    monkeypatch.setattr(transport, "serialize_message", fail_approved_status)
++    h.e.bind_issue = lambda *key: seen.append(key)
++    row = h.feed(page(1))
++    assert row["status"] == "input_rejected" and row["why"] == "status serialization failure"
++    assert seen == [] and h.records == ["path", "global_path", "actions", "navigation_status"]
++    assert h.e.issued_version is h.e.issued_ns is h.e.decision is None
++    assert not h.out["path"].sent[0].poses and not h.out["global_path"].sent[0].poses
++
++
++def test_fault_after_path_does_not_publish_a_second_empty_command(page):
++    from scout_navigation.node import DispatchError
++    h = Harness()
++    def broken(_):
++        raise RuntimeError("writer unavailable")
++    h.out["navigation_status"].publish = broken
++    with pytest.raises(DispatchError, match="navigation_status"):
++        h.feed(page(1))
++    assert h.records[-1] == "path" and h.records.count("path") == 1
++    assert h.out["path"].sent[0].poses and h.errors and not h.out["navigation_status"].sent
++    with pytest.raises(DispatchError, match="cannot retract"):
++        h.reject(RuntimeError("outer handler"))
++    assert h.records.count("path") == 1 and len(h.out["actions"].sent) == 1
++
++
++def test_legacy_planner_without_handoff_fields_can_publish_and_reject(page):
++    h = Harness()
++    del h.handoff, h.relay_profile
++    assert h.feed(page(1))["ok"]
++    bad = page(2)
++    bad[1].child_frame_id = "wrong"
++    assert h.feed(bad)["status"] == "input_rejected"
++
++
++@pytest.mark.parametrize("profile", ["off", "rolling", "truncate", "arrival"])
++def test_real_constructor_routes_only_opted_in_profile(monkeypatch, profile):
++    from rclpy.node import Node
++    from scout_exploration.runtime import RelayEngine
++    settings = dict(mode="exploration", sim_prior=True, return_after_s="1.05",
++                    relay_profile=profile, policy="rate_path_ticks", use_sim_time=True)
++
++    class Stub(Planner):
++        @property
++        def context(self):
++            return SimpleNamespace(get_domain_id=lambda: 77)
++
++        def declare_parameter(self, name, default):
++            return SimpleNamespace(value=settings.get(name, default))
++
++        def get_parameter(self, name):
++            return SimpleNamespace(value=settings[name])
++
++        def create_publisher(self, typ, name, opts):
++            return Sink(name, [])
++
++        def create_subscription(self, *args, **kwargs):
++            return None
++
++        def get_logger(self):
++            return SimpleNamespace(info=lambda _: None)
++    monkeypatch.setattr(Node, "__init__", lambda *args, **kwargs: None)
++    planner = Stub()
++    assert not rclpy.ok() and planner.handoff.delay == 1_050_000_000
++    assert type(planner.e) is (Engine if profile == "off" else RelayEngine)
++    if profile != "off":
++        assert planner.e.relay_mode == profile
++    settings["use_sim_time"] = False
++    with pytest.raises(ValueError, match="simulated time"):
++        Stub()
++
++
++def test_real_measurement_gain_does_not_credit_prior(page):
++    h = Harness("0.1")
++    first = h.feed(page(1))
++    row = h.feed(page(2))
++    info = row["handoff"]
++    m = h.e.mission
++    assert info["initial_measured_cells"] == first["measured_cells"]
++    assert info["gained_measured_m2"] == pytest.approx((len(m.measured_seen)-first["measured_cells"])*.04**2)
++    assert info["active_prior_only_cells"] == sum(xy not in m.direct and xy not in m.veto for xy in m.prior)
++    assert info["home_z"] == page(1)[1].pose.pose.position.z

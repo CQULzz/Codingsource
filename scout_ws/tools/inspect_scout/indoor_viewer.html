@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Indoor391 · Scout 自主探索回放</title>
+<style>
+:root{--ink:#132e40;--muted:#496277;--teal:#006b62;--edge:#d6e1e5;--paper:#fff;--back:#f0f4f6;--blue:#164aa9;--orange:#a43f12;--purple:#713297;--sheet:#e1e8ed;--me:#a7ded3;--passed:#69a5cc;--neg:#87374a;--prior:#f5dcaa;--blind:#9a8bc3;--accent:#ecf7f5;--gold:#a55c03}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--back);color:var(--ink);font:15px/1.52 "Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}button,input,select{font:inherit;color:inherit}button,select{border:1px solid #bdced6;background:var(--paper);border-radius:7px;padding:6px 12px;min-height:35px;cursor:pointer;white-space:nowrap}button:hover:not(:disabled),select:hover{background:#eef7f7;border-color:#659c9d}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,canvas:focus-visible{outline:3px solid #d68622;outline-offset:2px}button:disabled{cursor:default;opacity:.44}button[aria-pressed=true]{background:#e2f3ef;color:var(--teal);border-color:#91c7bc}h1,h2,p,dl,dd{margin:0}main{max-width:1580px;margin:auto;padding:18px 26px 24px}header,.row,.title,.track,.tools,.jump,.legend,.metric,.switches,.keyRow{display:flex;align-items:center;gap:10px}header,.row,.metric,.title{justify-content:space-between}header{margin-bottom:15px}.suptitle{font-size:12px;color:var(--teal);font-weight:700;letter-spacing:1.15px}h1{font-size:clamp(21px,2vw,29px);font-weight:700;line-height:1.45;letter-spacing:.3px}h2{font-size:17px;line-height:1.5}small,.sub,.cap,.notice,.muted{font-size:13px;color:var(--muted)}.id{font:600 13px/1.5 ui-monospace,monospace;letter-spacing:.25px}.title{gap:19px}.stamp{font-size:13px;text-align:right;color:var(--muted)}
+.panel{border:1px solid var(--edge);background:var(--paper);border-radius:13px;min-width:0;overflow:hidden}.flow{padding:13px 18px 12px;margin-bottom:14px}.track{gap:17px;flex-wrap:wrap}.tools,.jump,.legend,.switches,.keyRow{flex-wrap:wrap}.tools{gap:6px}#play{background:var(--teal);border-color:var(--teal);color:white;min-width:88px;font-weight:600}#play:hover{background:#07574f}.timeline{min-width:130px;flex:1;display:flex;align-items:center}input{accent-color:var(--teal);cursor:pointer}input[type=range]{width:100%;margin:0;height:31px}#frame{font-weight:700;min-width:100px;font-size:21px}#frame small{font-weight:400;font-size:15px}#elapsed{min-width:64px;font-weight:600;font-size:17px;text-align:right}.jump{margin-top:10px;gap:6px}.jump button{padding:4px 12px;font-size:13px;min-height:30px}.jump .cap{margin-left:auto}.stage{display:grid;grid-template-columns:minmax(0,1fr) 322px;gap:14px;align-items:start}.maphead{padding:12px 17px 10px;flex-wrap:wrap;gap:6px}.maphead .row{gap:8px}.maphead button{font-size:13px;padding:5px 10px;min-height:30px}.indicator{font-size:13px;color:var(--teal);font-weight:600}
+#map{display:block;width:100%;height:auto;aspect-ratio:1.75;background:var(--paper);touch-action:pan-y;cursor:crosshair}
+.picker{background:#f3f7f8;border-block:1px solid var(--edge);padding:7px 16px;min-height:36px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.legend{padding:11px 16px 0;gap:8px 18px;font-size:13px;color:#334c5d}.legend span,.switches label{display:inline-flex;gap:7px;align-items:center;white-space:nowrap}.square{display:inline-block;width:14px;height:14px;border:1px solid #0002;border-radius:2px}.bar{width:21px;display:inline-block;border-top:3px solid currentColor}.dash{border-top-style:dashed}.ring{display:inline-block;width:13px;height:13px;border-radius:50%;border:3px solid var(--purple);background:white}.symbol{font-size:16px;line-height:14px;font-weight:800}.switches{border-top:1px solid var(--edge);margin:12px 16px 0;padding:10px 0 12px;gap:7px 16px;font-size:13px}.switches label{cursor:pointer}.switches input{width:16px;height:16px;margin:0}
+.side{padding:0 16px}.side section{padding:13px 0;border-bottom:1px solid var(--edge)}.side section:last-child{border:0}.side h2{font-size:15px;margin:0 0 7px}.side .title{gap:8px}.metric{font-size:13px;min-height:25px;gap:6px}.metric dt{color:var(--muted);flex-shrink:0}.metric dd{font-weight:600;text-align:right;overflow-wrap:anywhere}.spot{color:var(--teal);font-weight:700}.reading{white-space:pre-line;font-size:13px;padding:8px 10px;background:var(--accent);border-radius:7px;margin-top:8px;overflow-wrap:anywhere}.reading b{font-weight:700}.stamp,#motionNote,#routeNote{overflow-wrap:anywhere}.word{font:13px/1.55 ui-monospace,monospace;color:var(--purple);overflow-wrap:anywhere;white-space:normal}.dirgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-top:7px;font-size:12px}.dirgrid span{padding:3px 5px;background:#f1f5f6;border-radius:4px;white-space:nowrap}.dirgrid span.used{background:#e7dcf8;color:#582487;font-weight:700}.dirgrid b{display:inline-block;min-width:39px}details{font-size:13px;color:var(--muted)}details p{margin:8px 0}summary{cursor:pointer;color:var(--ink);font-weight:600;margin-top:5px}.notice{margin-top:13px;padding:13px 17px;line-height:1.8}.notice summary{margin:0}.kbd{white-space:nowrap}#error{background:#fff0ea;color:#8f2616;padding:12px;border:1px solid #daaa8e}.text-blue{color:var(--blue)}.text-orange{color:var(--orange)}.text-purple{color:var(--purple)}.nowrap{white-space:nowrap}
+@media(min-width:1440px){.stage{grid-template-columns:minmax(0,1fr) 356px}.metric,.reading,.picker,.legend,.switches,.jump button{font-size:14px}.metric{min-height:28px}.side section{padding:16px 0}.side h2{font-size:17px}}
+@media(max-width:1100px){main{padding:12px}.stage{grid-template-columns:minmax(0,1fr) 284px;gap:10px}.side{padding:0 12px}.jump .cap{display:none}.track{gap:10px}.maphead{padding:10px 13px}.side section{padding:10px 0}.tools button,.tools select{padding:5px 9px}.stamp{font-size:12px}.maphead h2{font-size:15px}}
+@media(max-width:900px){.stage{grid-template-columns:1fr}.side{display:grid;grid-template-columns:1fr 1fr;column-gap:22px}.side section:nth-child(3){border:0}.stamp{display:none}.flow{padding:10px 12px}.tools{order:2;width:100%}.jump button{flex:1}.timeline{min-width:80px}.jump{margin-top:7px}.legend{gap:7px 13px}main{max-width:800px}}
+@media(max-width:540px){main{padding:8px}.side{display:block}.side section:nth-child(3){border-bottom:1px solid var(--edge)}.track{gap:6px}.tools{justify-content:space-between;gap:4px}.tools button,.tools select{padding:6px 8px;font-size:13px}#play{min-width:61px}.title{flex-wrap:wrap}.jump button{padding:5px 7px}.suptitle{font-size:11px}.maphead .row{flex-wrap:wrap}.legend{padding:9px 10px 0;font-size:12px;gap:8px 12px}.picker{padding:7px 10px;font-size:12px}.switches{margin:10px;gap:9px 14px;padding:9px 0 0}.notice{padding:10px 13px}#elapsed{font-size:14px;min-width:49px}#frame{font-size:17px;min-width:80px}#frame small{font-size:13px}#map{aspect-ratio:1.46}}
+@media(pointer:coarse){button,select,.jump button{min-height:40px}.switches label{min-height:32px}}
+#map{aspect-ratio:1.68}.jump .cap{font-size:12px}.legend .ring{border-color:#406275}.side section{padding:10px 0}.side h2{margin-bottom:6px}.stage{grid-template-columns:minmax(0,1fr) 351px}.side .metric{font-size:13px;min-height:23px}.column{min-width:0}.chartPanel{margin-top:12px;padding:13px 16px}.chartPanel label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}.chartPanel .row{flex-wrap:wrap}.chartPanel label input{width:16px;height:16px}.chartPanel h2{font-size:16px}#curve{width:100%;height:174px;display:block;cursor:crosshair;margin-top:6px;touch-action:pan-y}.lines{display:flex;gap:7px 18px;flex-wrap:wrap;font-size:13px;line-height:1.7}.lines span{white-space:nowrap}.lines span b{font-variant-numeric:tabular-nums}.seriesInfo{font-size:12px;color:var(--muted);margin-top:5px}.menuTable{width:100%;font-size:12px;border-collapse:collapse;line-height:1.6;margin:6px 0}.menuTable td,.menuTable th{padding:3px 2px;text-align:right;white-space:nowrap;font-weight:400;border-bottom:1px solid #e2eaee}.menuTable th{color:var(--muted);background:#f3f7f8}.menuTable td:first-child,.menuTable th:first-child{text-align:left;padding-left:5px}.menuTable .chosen td{background:#ddf3ec;color:#005b54;font-weight:700}.menuTable .refused td{color:#725d48}.menuTable td:last-child{padding-right:4px}.choice{display:flex;justify-content:space-between;gap:6px;align-items:baseline;flex-wrap:wrap}.choice .spot{font-size:14px}.alarm{color:#9a3f12!important}#routeNote{margin-top:4px}#ranking,#followNote{font-size:12px;color:var(--muted);line-height:1.55}
+@media(max-width:1280px){.stage{grid-template-columns:minmax(0,1fr) 322px}.jump .cap{display:none}.maphead h2{font-size:15px}.maphead{gap:7px}}
+@media(max-width:1024px){.stage{grid-template-columns:minmax(0,1fr) 298px}.menuTable{font-size:11.5px}.chartPanel{padding:11px}.jump button{font-size:12px}}
+@media(max-width:900px){.stage{grid-template-columns:1fr}.side section:nth-child(3){border-bottom:1px solid var(--edge)}.side section:nth-child(1){grid-row:span 2}.menuTable{font-size:13px}.jump button{padding:5px 7px}#map{aspect-ratio:1.57}}
+@media(max-width:540px){.menuTable{font-size:12px}.chartPanel{padding:11px 10px}#map{aspect-ratio:1.45}#curve{height:150px}.side section:nth-child(1){grid-row:auto}.jump button{flex:1}.jump .cap{display:none}.stamp{display:none}.side .metric{font-size:13px}}
+@media(min-width:901px){.flow{position:sticky;top:0;z-index:3;box-shadow:0 2px 5px #233f4a0a}.jump{gap:6px}.jump button{padding:4px 9px}.cap{display:none}}.jump label{display:inline-flex;gap:4px;align-items:center;white-space:nowrap;cursor:pointer;font-size:13px;color:var(--muted)}.jump input{width:15px;height:15px}.jump a{margin-left:auto;font-size:13px;color:var(--teal);text-decoration:none;border-bottom:1px dotted currentColor}.jump a:hover{text-decoration:underline}.chartPanel{scroll-margin-top:145px}.menuTable tbody tr{cursor:pointer}.menuTable tbody tr:hover td{background:var(--accent)}.menuTable td button{font:inherit;font-weight:700;display:inline-block;min-height:0;background:none;padding:0;border:0;color:var(--teal)}.menuTable td button:hover{background:none;text-decoration:underline}.reading{line-height:1.6}#mapSource{font-size:13px}.menuTable td button:focus-visible{outline-offset:1px}.seriesInfo{line-height:1.65}#curve{scroll-margin-top:140px}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="suptitle">SCOUT　/　INDOOR 391　　闭环仿真记录</div><h1>自主探索的五次选点与实际行驶</h1></div>
+<div class="stamp"><span class="id">v31b / pair_path_ticks</span>　·　391 帧观测，390 个运动间隔<br>本地回放　/　世界坐标，栅格边长 4 cm</div></header>
+<noscript>请在支持 JavaScript 的浏览器中打开此文件。所有回放数据都保存在文件内。</noscript>
+<div id="error" role="alert" hidden></div>
+<section class="panel flow" aria-label="回放控制">
+<div class="track">
+<div class="tools"><button id="play" type="button" aria-label="播放">▶ 播放</button><button id="back" type="button">上一帧</button><button id="next" type="button">下一帧</button><select id="rate" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+<div id="frame">v1 <small>/ 391</small></div><div class="timeline"><input id="seek" type="range" aria-label="时间轴" min="1" max="391" value="1" step="1"></div><output id="elapsed" for="seek">0.0 s</output>
+</div>
+<nav class="jump" aria-label="选点与关键帧"><button data-v="1">v1　启动</button><button data-v="22">v22　重选</button><button data-v="85">v85　重选</button><button data-v="103">v103　整车离圈</button><button data-v="196">v196　重选</button><button data-v="314">v314　重选</button><button data-v="391">末帧</button><label><input type="checkbox" id="pauseAt">重选时暂停</label><a id="goCurve" href="#areaChart">面积曲线 ↓</a></nav>
+</section>
+<div class="stage">
+<div class="column"><section class="panel">
+<div class="row maphead"><div><h2 id="stageTitle">任务地图</h2><span class="indicator" id="mapSource"></span></div>
+<div class="row"><button id="follow" aria-pressed="false">跟随近景</button><button id="reset" type="button">全图</button></div></div>
+<canvas id="map" tabindex="0" aria-label="等比例任务地图。向右为正 x，向上为正 y。点击任一格读取本帧状态。"></canvas>
+<div class="picker" id="picker">移动指针或点选地图，可查看本帧格心坐标、支撑与实驶状态。</div>
+<div class="legend">
+<span><i class="square" style="background:var(--me)"></i><b id="directLegend" style="font-weight:400">已测未驶</b></span><span><i class="square" style="background:var(--passed)"></i>已测已驶</span><span><i class="square" style="background:var(--blind)"></i>已驶无直测</span><span><i class="square" style="background:var(--neg)"></i>否决</span><span><i class="square" style="background:var(--prior)"></i>仅先验支撑</span><span><i class="square" style="background:var(--sheet)"></i><b id="blankLegend" style="font-weight:400">其余无支撑</b></span>
+</div>
+<div class="legend"><span><i class="bar text-blue"></i>实走轨迹</span><span><i class="bar dash text-purple"></i>计划 Path</span><span><i class="ring"></i>当时提名位置</span><span><b class="symbol text-orange">➜</b>车头</span><span><b class="symbol text-blue">➜</b>最近实移方向</span><span><b class="symbol" style="color:#a13b53">◇</b>已选目标</span><span><i class="bar dash" style="color:#956427"></i>3 m 先验边界</span></div>
+<div class="switches" role="group" aria-label="地图图层">
+<label><input id="showPrior" type="checkbox" checked>先验</label><label><input id="showDrive" type="checkbox" checked>已驶与轨迹</label><label><input id="showPath" type="checkbox" checked>局部路径</label><label><input id="showOptions" type="checkbox" checked>当时提名</label><label><input id="showBody" type="checkbox">计划扫体</label><label><input id="showSample" type="checkbox">方向读格</label>
+</div>
+</section>
+<section id="areaChart" class="panel chartPanel"><div class="row"><h2>累计实测面积　<span class="sub">m² · 不计先验</span></h2><label><input id="compare" type="checkbox">叠加三组 TARE 选点记录</label></div>
+<canvas id="curve" aria-label="截至当前帧的累计实测面积。点击图内任意时间可切换帧。"></canvas><div class="lines" id="series"></div>
+<p class="seriesInfo" id="curveNote"></p>
+<p class="seriesInfo" id="extraNote" hidden>三组均为 TARE 每五扫选点、Scout 规划和控制。上游局部路径已先出现差异，不能只归因于交接方式。曲线重合时保留真实位置。</p>
+</section></div>
+<aside class="panel side" aria-label="当前帧证据">
+<section>
+<div class="choice"><h2 id="menuTitle">原选点菜单</h2><span class="spot" id="menuCount"></span></div>
+<p id="ranking"></p><table class="menuTable"><thead><tr><th>位置</th><th>朝向</th><th>预计拍</th><th>预测格</th><th>首段</th></tr></thead><tbody id="candidates"></tbody></table>
+<p id="followNote"></p><p class="reading" id="target"></p>
+</section>
+<section><div class="title"><h2>实体回读</h2><span class="spot" id="motion"></span></div>
+<dl><div class="metric"><dt>位置 / m</dt><dd id="position"></dd></div>
+<div class="metric"><dt>车头角</dt><dd id="yaw"></dd></div>
+<div class="metric"><dt>实走 / 其中倒车</dt><dd id="distance"></dd></div>
+<div class="metric"><dt>车身与先验圈</dt><dd id="clearance"></dd></div></dl>
+<div id="motionNote" class="sub"></div></section>
+<section><h2>逐帧复算地图　<span class="sub">单位为格</span></h2><dl>
+<div class="metric"><dt>直测支撑 / 其中未驶</dt><dd id="direct"></dd></div>
+<div class="metric"><dt>已驶 / 其中无直测</dt><dd id="driven"></dd></div>
+<div class="metric"><dt>否决 / 其中历史硬障</dt><dd id="veto"></dd></div>
+<div class="metric"><dt>本次实驶仅先验格</dt><dd id="currentPrior"></dd></div><div class="metric"><dt>累计实测面积</dt><dd id="area"></dd></div>
+</dl></section>
+<section><div class="title"><h2>当帧路线</h2><span id="planState" class="spot"></span></div>
+<dl id="planStats"><div class="metric"><dt>局部姿态 / 路径长度</dt><dd id="pathCount"></dd></div>
+<div class="metric"><dt>计划扫体 / 其中已测未驶</dt><dd id="bodyCount"></dd></div>
+<div class="metric"><dt>仅先验支撑的扫体格</dt><dd id="priorCount"></dd></div></dl>
+<p class="word" id="word"></p><p class="sub" id="routeNote"></p>
+</section>
+<section><h2>方向检查</h2><dl id="gateRow"><div class="metric"><dt>检查数 / 其中用先验</dt><dd id="gateCount"></dd></div></dl>
+<div class="reading" id="reading"></div><details id="scoreBox"><summary>该格 8 个方向的原始分值</summary><div id="scores" class="dirgrid"></div></details></section>
+</aside></div>
+<details class="panel notice"><summary>读图口径、图层与记录边界</summary>
+<p>来源为已封存的 Indoor391 Scout 仿真记录 scout39_v31bpair。391 帧间隔 0.1 s，末帧在 39.0 s。每次到站签收之后，同一帧选取新目标。蓝线只连接当前及之前的实际回读，不插值。蓝箭头为最近一次真实平移的方向，长度已放大，橙箭头为当前车头。车体按 0.93 × 0.70 m 绘制，整车离圈以车体到原点最近距离超过 3 m 为准。</p>
+<p>六话题原档含 HT、里程、局部 Path、动作、导航状态、执行回执。未保存全局路线、整张任务图或路网标记。底图由当时及此前 HT 与实姿闭格包络递推，逐帧核对原导航计数。已驶含初始车身、转动与平移的保守扫体，否决优先显示。原点 3 m 固定先验要求整个格子在圈内且未被否决。关闭先验只改变显示，不重跑决策。累计实测为曾测地面格的并集，不含纯先验，不设覆盖率分母。</p>
+<p>位置 A–D 依当次原提名顺序编码，每次重选后重新编号。同址多朝向单列，角度从 +x 逆时针计算。表内拍数和新增格为选点时首段的条件预测，含一拍确认。预算触顶表示该查询没有在原搜索预算内取得合格首段，不表示碰撞或不可达。后继另行统计，不加进首段或实走。点选菜单可回到当帧；在途展示最近一次选点的原始菜单，并非每帧重新选点。</p>
+<p>紫虚线为本帧实际发布的剩余 Path，紫色半透明区域为可选的计划扫体。F 为前进，R 为倒行，+ / − 为逆时针 / 顺时针转动。末帧已签收上一拍的实际动作，仍保留本帧发布的剩余 Path，但未下发下一拍动作。原图末站未到达。</p>
+<p>可选曲线均来自同一批已验收、同起始观测的独立仿真。TARE 三组由原版五扫选点、Scout 规划控制，依次对应每次刷新、同格保留、保留至首次平移的三种交接。上游局部路径在同格组与刷新组 v5、首次平移组与刷新组 v60 已出现差异。三组均完成 390 步，封存后原生退出有异常，控制器已清退。末帧值和面积时间积分是不同指标。图中只画截至当前的原始面积历史。</p>
+<p>方向读格按原路径、动作串与原运动模板复算，先选有分检查中余量最小的一项，平局按格与方向排序。全无分时展示一个先验读格。方向从 +x 轴起逆时针每 45° 一层，方向基于车头，倒行时与行进方向可不同。青色外圈标出检查所用车心格，紫框为实际读格。数值来自该时刻可用层，未评分留空。不代表倒行物理安全已获标定。</p>
+</details>
+</main>
+<script id="record" type="application/json">__INDOOR_DATA__</script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), set=(id,t)=>{el(id).textContent=t};
+const fail=e=>{stop();el('error').hidden=false;set('error','回放校验未通过，请重新打开完整的本地文件。'+e)};
+const D=JSON.parse(el('record').textContent), F=D.frames, [L,R,B,T]=D.bounds, W=R-L+1,H=T-B+1,S=D.res;
+const fmt=(x,n=2)=>(Math.abs(x)<.5*10**(-n)?0:x).toFixed(n).replace('-','−'), count=x=>x.toLocaleString('zh-CN'), pair=(a,b)=>count(a)+' / '+count(b);
+const map=el('map'),ctx=map.getContext('2d'),bmp=document.createElement('canvas');bmp.width=W;bmp.height=H;
+const g=bmp.getContext('2d'),pixels=g.createImageData(W,H), cells=new Uint8Array(W*H),cover=new Uint8Array(W*H);
+const image32=new Uint32Array(pixels.data.buffer);
+const col=s=>{let a=parseInt(s.slice(1),16);return (0xff000000|((a&255)<<16)|(a&65280)|(a>>16))>>>0};
+const C={unknown:'#e1e8ed',direct:'#a7ded3',done:'#69a5cc',veto:'#87374a',prior:'#f5dcaa',blind:'#9a8bc3',track:'#164aa9',front:'#ad410c',planned:'#713297',ink:'#173445',muted:'#496277',line:'#b9c9d2',origin:'#946022',goal:'#a13b53'};
+const colors=Object.fromEntries(Object.entries(C).map(([k,v])=>[k,col(v)]));
+const decode=s=>{let b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new DataView(a.buffer)};
+const deltas=F.map(f=>decode(f.delta)),bodies=F.map(f=>f.plan?decode(f.plan.body):null);
+const crcTable=new Uint32Array(256);
+for(let i=0;i<256;i++){let x=i;for(let k=0;k<8;k++)x=(x&1)?(x>>>1)^0xedb88320:x>>>1;crcTable[i]=x}
+function crc(){let s=0xffffffff;for(let x of cells)s=(s>>>8)^crcTable[(s^x)&255];return (s^0xffffffff)>>>0}
+function change(d){for(let i=0;i<d.byteLength;i+=7){const k=d.getUint32(i,true),r=k+d.getUint16(i+4,true),x=d.getUint8(i+6);for(let j=k;j<r;j++)cells[j]^=x}}
+let v=0, timer=null,follow=false,transform=null,hover=null,fixed=null;
+const on=id=>el(id).checked;
+function paintLayer(){
+  const drive=on('showDrive'),prior=on('showPrior'),body=on('showBody');
+  set('directLegend',drive?'已测未驶':'直测支撑');
+  set('blankLegend',prior?'其余无支撑':'无直测且未否决');
+  const [surface,overlay]=document.querySelectorAll('.legend');
+  for(const k of [1,2])surface.children[k].hidden=!drive;
+  surface.children[4].hidden=!prior;overlay.children[0].hidden=!drive;overlay.children[1].hidden=!on('showPath');
+  overlay.children[2].hidden=!on('showOptions');overlay.children[6].hidden=!prior;
+  const palette=new Uint32Array(64);
+  for(let c=0;c<64;c++){
+    let z=c&2?'veto':(c&4)&&drive?(c&1?'done':'blind'):c&1?'direct':(c&8)&&prior?'prior':'unknown';
+    palette[c]=colors[z]
+  }
+  for(let i=0;i<cells.length;i++)image32[i]=palette[cells[i]];
+  if(body)for(let i=0;i<cover.length;i++)if(cover[i]&&!(cells[i]&2)){
+    let j=i*4;pixels.data[j]=pixels.data[j]*.66+110*.34;pixels.data[j+1]=pixels.data[j+1]*.66+46*.34;pixels.data[j+2]=pixels.data[j+2]*.66+154*.34
+  }
+  g.putImageData(pixels,0,0)
+}
+function poly(pts,color,width=1,dash=[]){
+  if(pts.length<2)return;
+  ctx.beginPath();ctx.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)ctx.lineTo(...pts[i]);
+  ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])
+}
+function dot([x,y],r,bg,stroke,width=1.5){
+  ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);
+  if(bg){ctx.fillStyle=bg;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke()}
+}
+function text(t,x,y,c=C.ink,size=12,bold=false,align='center'){
+  ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=c;ctx.font=(bold?'600 ':'')+size+'px "Noto Sans CJK SC","Microsoft YaHei",sans-serif';ctx.fillText(t,x,y)
+}
+function arrow([x,y],a,len,c,offset=0){
+  let ux=Math.cos(a),uy=-Math.sin(a);x-=uy*offset;y+=ux*offset;
+  const tip=[x+ux*len,y+uy*len],w=Math.min(9,len*.33),u=tip[0]-w*ux,k=tip[1]-w*uy;
+  const tri=[tip,[u-uy*w*.52,k+ux*w*.52],[u+uy*w*.52,k-ux*w*.52],tip];
+  poly([[x,y],tip],'white',5);poly([[x,y],tip],c,2.8);poly(tri,'white',2.2);ctx.fillStyle=c;ctx.fill()
+}
+function render(){
+  if(!v)return;
+  const f=F[v-1],p=f.plan,rect=map.getBoundingClientRect(),w=rect.width,h=rect.height,dpr=Math.max(1,Math.min(3,window.devicePixelRatio||1));
+  map.width=Math.round(w*dpr);map.height=Math.round(h*dpr);
+  ctx.setTransform(map.width/w,0,0,map.height/h,0,0);ctx.lineJoin='round';ctx.lineCap='round';
+  const small=w<580,left=small?28:35,top=7,right=small?12:18,bottom=27;
+  const span=follow?Math.min(9.2,small?6.9:9.2):W*S,high=follow?span*.55:H*S;
+  const s=Math.min((w-left-right)/span,(h-top-bottom)/high);
+  const mx=follow?f.pose[0]:(L+R)*S/2,my=follow?f.pose[1]:(B+T)*S/2;
+  const ox=left+(w-left-right)/2-mx*s,oy=top+(h-top-bottom)/2+my*s;
+  const xy=([x,y])=>[ox+x*s,oy-y*s],ij=([x,y])=>xy([x*S,y*S]);
+  const [x0,y0]=xy([mx-span/2,my+high/2]),x1=x0+span*s,y1=y0+high*s;
+  transform={ox,oy,s,x0,x1,y0,y1};paintLayer();
+  ctx.save();ctx.beginPath();ctx.rect(x0,y0,x1-x0,y1-y0);ctx.clip();
+  ctx.fillStyle=C.unknown;ctx.fillRect(x0,y0,x1-x0,y1-y0);
+  const ul=ij([L-.5,T+.5]);ctx.imageSmoothingEnabled=false;ctx.drawImage(bmp,ul[0],ul[1],W*s*S,H*s*S);
+  const spacing=(small&&!follow)?4:follow?1:2;
+  function ticks(u,span){let ticks=[];for(let i=Math.ceil((u-span/2+.04)/spacing)*spacing;i<u+span/2-.04;i+=spacing)ticks.push(i);return ticks}
+  const xs=ticks(mx,span),ys=ticks(my,high);
+  for(let n of xs){let x=xy([n,0])[0];poly([[x,y0],[x,y1]],'#36546722',.7)}
+  for(let n of ys){let y=xy([0,n])[1];poly([[x0,y],[x1,y]],'#36546722',.7)}
+  if(on('showPrior')){ctx.setLineDash([7,5]);dot([ox,oy],3*s,null,C.origin,1.8);ctx.setLineDash([])}
+  const menu=D.menus[f.menu];
+  const actual=F.slice(0,v).map(k=>xy(k.pose));
+  if(on('showDrive')){poly(actual,'#ffffffde',5);poly(actual,C.track,small?2.2:3.3)}
+  if(p&&on('showPath')){
+    const plan=p.path.map(xy);poly(plan,'#ffffffdb',5);poly(plan,C.planned,small?2.3:3.1,[7,4])
+  }
+  const [gx,gy]=xy(menu.goal),r=small?7:9;
+  poly([[gx-r,gy],[gx,gy-r],[gx+r,gy],[gx,gy+r],[gx-r,gy]],'white',5);
+  poly([[gx-r,gy],[gx,gy-r],[gx+r,gy],[gx,gy+r],[gx-r,gy]],C.goal,2.5);
+  const [px,py,a]=f.pose,center=xy(f.pose),pt=(u,b)=>xy([px+u*Math.cos(a)-b*Math.sin(a),py+u*Math.sin(a)+b*Math.cos(a)]);
+  const vehicle=[pt(.465,.35),pt(.465,-.35),pt(-.465,-.35),pt(-.465,.35),pt(.465,.35)];
+  poly(vehicle,'white',4);poly(vehicle,C.ink,1.8);ctx.fillStyle='#ffffff91';ctx.fill();
+  const len=Math.max(15,s*.68);
+  arrow(center,a,len,C.front);
+  if(f.move){let dir=Math.atan2(f.move[2],f.move[1]);arrow(center,dir,len,C.track,Math.cos(dir-a)>.4?(Math.sin(dir-a)>0?-1:1)*Math.max(6,s*.23):0)}
+  dot(center,3,C.ink,'white',1);
+  if(on('showSample')&&p?.sample){
+    const z=p.sample,c=ij(z.origin),r=ij(z.cell),k=Math.max(4,s*S/2);
+    const len= Math.hypot(r[0]-c[0],r[1]-c[1]), radius=small?9:13;
+    const start=[c[0]+(r[0]-c[0])*Math.min(1,radius/len),c[1]+(r[1]-c[1])*Math.min(1,radius/len)];
+    poly([start,r],'#594078',1.5,[3,3]);
+    dot(c,radius,null,'#00645e',2.1);
+    ctx.strokeStyle='#681789';ctx.lineWidth=2;ctx.strokeRect(r[0]-k,r[1]-k,k*2,k*2)
+  }
+  if(on('showOptions'))drawOptions(menu,xy,ij,center,small,x0,y0,x1,y1);
+  if(fixed){const [u,b]=ij(fixed);dot([u,b],5,null,'white',4);dot([u,b],5,null,C.ink,1.8)}
+  ctx.restore();ctx.strokeStyle=C.line;ctx.lineWidth=1;ctx.strokeRect(x0,y0,x1-x0,y1-y0);
+  const sz=small?10.5:12;
+  for(let k of xs){let x=xy([k,0])[0];if(x<x1-34)text(fmt(k,0),x,y1+14,C.muted,sz)}
+  for(let k of ys){let y=xy([0,k])[1];if(y>y0+16)text(fmt(k,0),x0-7,y,C.muted,sz,false,'right')}
+  text('x/m',x1,y1+14,C.muted,sz,false,'right');text('y/m',x0-5,y0+5,C.muted,sz,false,'right');
+  map.setAttribute('aria-label','v'+v+'，等比例地图，实姿 '+fmt(px)+'，'+fmt(py)+' 米，'+el('planState').textContent);
+  readPoint();curve()
+}
+function readPoint(){
+  const pos=fixed||hover;
+  if(!pos){set('picker','移动指针或点选格子查看坐标和证据，再点一次取消固定。箭头只表示方向。');return}
+  let [i,j]=pos,k=(T-j)*W+i-L;
+  if(i<L||i>R||j<B||j>T){set('picker','当前网格范围外');return}
+  const c=cells[k],parts=[(fixed?'已固定　':'')+'('+fmt(i*S)+', '+fmt(j*S)+') m',c&2?(c&16?'历史硬障':'当前否决'):c&1?'直测支撑':c&8?'仅先验支撑':'无支撑',c&4?'已驶':'未驶'];
+  if(c&8)parts.push('先验范围内');if(cover[k])parts.push('在本帧计划扫体内');
+  set('picker',parts.join('　·　'))
+}
+function point(e){
+  if(!transform)return null;
+  let z=map.getBoundingClientRect(),x=e.clientX-z.left,y=e.clientY-z.top,{ox,oy,s,x0,x1,y0,y1}=transform;
+  if(x<x0||x>=x1||y<y0||y>=y1)return null;
+  return [Math.round((x-ox)/(s*S)),Math.round((oy-y)/(s*S))]
+}
+function word(w){
+  return w.match(/(.)\1*/g)?.map(z=>z[0].replace('-','−')+(z.length>1?'×'+z.length:'')).join('  ')||'静止 · 只含当前姿态'
+}
+function evidence(f){
+  const p=f.plan,m=f.counts,[x,y,a]=f.pose,[ds,da]=f.action,r=f.move;
+  el('frame').innerHTML='v'+v+' <small>/ 391</small>';set('elapsed',((v-1)/10).toFixed(1)+' s');
+  el('seek').value=v;el('seek').setAttribute('aria-valuetext','第 '+v+' 帧，'+((v-1)/10).toFixed(1)+' 秒');
+  el('back').disabled=v===1;el('next').disabled=v===F.length;
+  for(let b of document.querySelectorAll('[data-v]'))b.setAttribute('aria-pressed',String(+b.dataset.v===v));
+  const state=v===1?'初始实姿':ds>1e-9?'前进':ds< -1e-9?'倒车':da>1e-9?'逆时针转动':da< -1e-9?'顺时针转动':'静止';
+  let still=0;
+  for(let i=v-1;i>0&&!F[i].action.some(x=>Math.abs(x)>1e-9);i--)still++;
+  set('motion',still?'连续静止 '+still+' 拍':state);set('position',fmt(x)+'，'+fmt(y));set('yaw',fmt(a*180/Math.PI,1)+'°');
+  set('distance',fmt(f.distance,3)+' / '+fmt(f.reverse,3)+' m');
+  set('clearance',f.clearance>0?'整车在圈外 '+fmt(f.clearance,3)+' m':'尚未整车离圈');
+  set('motionNote',r?'最近平移 v'+(r[0]-1)+' → v'+r[0]+'，'+(r[3]<0?'倒车 ':'前进 ')+fmt(Math.abs(r[3]),3)+' m。':'首帧尚无平移回读。');
+  set('direct',pair(m.direct,m.undriven));set('driven',pair(m.driven,m.outsideDirect));set('veto',pair(m.veto,m.hard));set('area',fmt(m.measured/625,4)+' m²');
+  const menu=D.menus[f.menu],age=v-menu.v,next=f.terminal?'末站未完成，未发下一拍':age===0?(v===1?'首个目标':'上站已签收，同帧重选'):!p.word?'终姿已对齐，等待确认':v===103?'整车首次驶出 3 m 先验圈':'在途';
+  set('stageTitle','第 '+(f.menu+1)+' 站　·　'+next);set('mapSource','已到站 '+f.menu+' 次　·　累计实测 '+fmt(m.measured/625,4)+' m²　·　HT 与实姿复算');
+  set('planState',f.terminal?'保留计划，未执行':age===0?'新选路线':'局部路径重验');el('planState').classList.toggle('alarm',f.terminal);
+  set('currentPrior',count(m.actualPrior));set('pathCount',p.path.length+' / '+fmt(p.length,3)+' m');set('bodyCount',pair(p.bodyCount,p.freshBody));set('priorCount',count(p.priorBody));
+  set('word',word(p.word));set('routeNote',f.terminal?'末帧已签收上一步。剩余路线仅供查看，没有下一次运动。':'本拍实姿到当前目标的直线距离为 '+fmt(p.arrivalDistance,3)+' m。');
+  fillMenu(f,menu);
+  el('scoreBox').hidden=!p.sample;
+  set('gateCount',pair(p.readers,p.priorReaders));
+  const r0=p.sample;
+  if(!r0){set('reading','当前路径仅含确认姿态，无方向读点。');set('scores','');return}
+  let d=r0.direction,z=r0.scores[d],cc=r0.cell,t=r0.threshold/100;
+  let msg='读格 ('+cc.join(', ')+')　·　s'+d+'　'+d*45+'°\n';
+  msg+=z===null?'未评分，使用先验。':'实测分值 '+fmt(z,6)+' ≥ '+fmt(t)+'。';
+  set('reading',msg);
+  el('scores').replaceChildren(...r0.scores.map((n,i)=>{
+    const span=document.createElement('span'),b=document.createElement('b');b.textContent='s'+i+' '+['→','↗','↑','↖','←','↙','↓','↘'][i];
+    span.append(b,document.createTextNode(n===null?'无分':fmt(n,6)));if(i===d)span.className='used';return span
+  }))
+}
+__INDOOR_JS__
+function show(n){
+  const dest=Math.max(1,Math.min(F.length,Math.round(n)));
+  while(v<dest)change(deltas[v++]);while(v>dest)change(deltas[--v]);
+  const f=F[v-1];if(crc()!==f.crc)throw Error('地图校验失败 v'+v);
+  cover.fill(0);const d=bodies[v-1];
+  if(d)for(let i=0;i<d.byteLength;i+=6){let a=d.getUint32(i,true);cover.fill(1,a,a+d.getUint16(i+4,true))}
+  evidence(f);render()
+}
+function stop(){clearTimeout(timer);timer=null;set('play','▶ 播放');el('play').setAttribute('aria-label','播放')}
+function seek(n){stop();show(n)}
+let due=0;
+function tick(){
+  if(v===F.length){stop();return}
+  const interval=100/Number(el('rate').value);
+  due=Math.max(due+interval,performance.now());
+  timer=setTimeout(()=>{show(v+1);if(on('pauseAt')&&D.menus[F[v-1].menu].v===v)stop();else tick()},Math.max(0,due-performance.now()))
+}
+function play(){if(timer!==null){stop();return}if(v===F.length)show(1);set('play','Ⅱ 暂停');el('play').setAttribute('aria-label','暂停');due=performance.now();tick()}
+window.addEventListener('error',e=>fail(e.message));
+el('play').onclick=play;el('back').onclick=()=>seek(v-1);el('next').onclick=()=>seek(v+1);
+el('seek').oninput=e=>seek(+e.target.value);el('seek').onpointerdown=stop;
+el('rate').onchange=()=>{if(timer!==null){stop();play()}};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>seek(+b.dataset.v));
+document.querySelectorAll('.switches input').forEach(b=>b.onchange=render);
+function zoom(on){follow=on;el('follow').setAttribute('aria-pressed',String(on));el('reset').setAttribute('aria-pressed',String(!on));render()}
+el('follow').onclick=()=>zoom(!follow);el('reset').onclick=()=>zoom(false);
+map.onpointermove=e=>{hover=point(e);readPoint()};map.onpointerleave=()=>{hover=null;readPoint()};
+map.onclick=e=>{const k=point(e);fixed=k&&fixed&&k[0]===fixed[0]&&k[1]===fixed[1]?null:k;render()};
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches('select,summary,input[type=checkbox]'))return;
+  if(e.key===' '&&e.target.closest('button'))return;
+  const fn={' ':play,ArrowLeft:()=>seek(v-1),ArrowRight:()=>seek(v+1),Home:()=>seek(1),End:()=>seek(F.length),Escape:()=>{fixed=null;render()}}[e.key];
+  if(fn){e.preventDefault();fn()}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+new ResizeObserver(()=>render()).observe(map);
+try{show(1);zoom(false)}catch(e){fail(e.message)}
+</script>
+</body>
+</html>

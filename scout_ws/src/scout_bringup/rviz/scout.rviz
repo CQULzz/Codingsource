@@ -1,0 +1,460 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+  Help Height: 42
+  Property Tree Widget:
+    Expanded:
+    - /HT headings1
+    Splitter Ratio: 0.57
+  Tree Height: 640
+- Class: rviz_common/Time
+  Name: Time
+  SyncMode: 0
+  SyncSource: ''
+Visualization Manager:
+  Class: ''
+  Enabled: true
+  Name: root
+  Global Options:
+    Background Color: 14; 23; 37
+    Fixed Frame: map
+    Frame Rate: 25
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Name: Grid • 1 m
+    Alpha: 0.4
+    Color: 76; 98; 122
+    Cell Size: 1
+    Plane Cell Count: 400
+    Plane: XY
+    Offset:
+      X: 0
+      Y: 0
+      Z: -0.3
+    Reference Frame: <Fixed Frame>
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/PointCloud2
+    Name: LiDAR
+    Topic:
+      Value: /scout/points
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+      Depth: 1
+    Position Transformer: XYZ
+    Color Transformer: FlatColor
+    Color: 135; 159; 191
+    Style: Points
+    Size (Pixels): 2
+    Alpha: 0.4
+    Decay Time: 0
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Elevation (m)
+    Topic:
+      Value: /scout/elevation
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Position Transformer: XYZ
+    Color Transformer: Intensity
+    Channel Name: intensity
+    Autocompute Intensity Bounds: true
+    Style: Flat Squares
+    Size (m): 0.038
+    Alpha: 0.9
+    Decay Time: 0
+    Enabled: false
+    Value: false
+  - Class: rviz_common/Group
+    Name: HT headings
+    Enabled: true
+    Displays:
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: s0   E    0°
+      Topic:
+        Value: /scout/ht
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      History Length: 1
+      Alpha: 0.63
+      Height Transformer: GridMapLayer
+      Height Layer: h
+      Color Transformer: IntensityLayer
+      Color Layer: s0
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Min Color: 210; 77; 47
+      Max Color: 42; 158; 125
+      Show Grid Lines: false
+      Use Rainbow: false
+      Enabled: true
+      Value: true
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: s1   NE    45°
+      Topic:
+        Value: /scout/ht
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      History Length: 1
+      Alpha: 0.63
+      Height Transformer: GridMapLayer
+      Height Layer: h
+      Color Transformer: IntensityLayer
+      Color Layer: s1
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Min Color: 210; 77; 47
+      Max Color: 42; 158; 125
+      Show Grid Lines: false
+      Use Rainbow: false
+      Enabled: false
+      Value: false
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: s2   N    90°
+      Topic:
+        Value: /scout/ht
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      History Length: 1
+      Alpha: 0.63
+      Height Transformer: GridMapLayer
+      Height Layer: h
+      Color Transformer: IntensityLayer
+      Color Layer: s2
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Min Color: 210; 77; 47
+      Max Color: 42; 158; 125
+      Show Grid Lines: false
+      Use Rainbow: false
+      Enabled: false
+      Value: false
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: s3   NW    135°
+      Topic:
+        Value: /scout/ht
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      History Length: 1
+      Alpha: 0.63
+      Height Transformer: GridMapLayer
+      Height Layer: h
+      Color Transformer: IntensityLayer
+      Color Layer: s3
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Min Color: 210; 77; 47
+      Max Color: 42; 158; 125
+      Show Grid Lines: false
+      Use Rainbow: false
+      Enabled: false
+      Value: false
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: s4   W    180°
+      Topic:
+        Value: /scout/ht
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      History Length: 1
+      Alpha: 0.63
+      Height Transformer: GridMapLayer
+      Height Layer: h
+      Color Transformer: IntensityLayer
+      Color Layer: s4
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Min Color: 210; 77; 47
+      Max Color: 42; 158; 125
+      Show Grid Lines: false
+      Use Rainbow: false
+      Enabled: false
+      Value: false
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: s5   SW    225°
+      Topic:
+        Value: /scout/ht
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      History Length: 1
+      Alpha: 0.63
+      Height Transformer: GridMapLayer
+      Height Layer: h
+      Color Transformer: IntensityLayer
+      Color Layer: s5
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Min Color: 210; 77; 47
+      Max Color: 42; 158; 125
+      Show Grid Lines: false
+      Use Rainbow: false
+      Enabled: false
+      Value: false
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: s6   S    270°
+      Topic:
+        Value: /scout/ht
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      History Length: 1
+      Alpha: 0.63
+      Height Transformer: GridMapLayer
+      Height Layer: h
+      Color Transformer: IntensityLayer
+      Color Layer: s6
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Min Color: 210; 77; 47
+      Max Color: 42; 158; 125
+      Show Grid Lines: false
+      Use Rainbow: false
+      Enabled: false
+      Value: false
+    - Class: grid_map_rviz_plugin/GridMap
+      Name: s7   SE    315°
+      Topic:
+        Value: /scout/ht
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+      History Length: 1
+      Alpha: 0.63
+      Height Transformer: GridMapLayer
+      Height Layer: h
+      Color Transformer: IntensityLayer
+      Color Layer: s7
+      Autocompute Intensity Bounds: false
+      Min Intensity: 0
+      Max Intensity: 1
+      Min Color: 210; 77; 47
+      Max Color: 42; 158; 125
+      Show Grid Lines: false
+      Use Rainbow: false
+      Enabled: false
+      Value: false
+    Value: true
+  - Class: rviz_default_plugins/Map
+    Name: Observed terrain
+    Topic:
+      Value: /scout/observed
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Alpha: 0.19
+    Color Scheme: map
+    Draw Behind: true
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/Map
+    Name: Scanned, undriven
+    Topic:
+      Value: /scout/untraversed
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Alpha: 0.52
+    Color Scheme: costmap
+    Draw Behind: false
+    Enabled: false
+    Value: false
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Directed roadmap
+    Topic:
+      Value: /scout/roadmap
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/Path
+    Name: Driven trajectory
+    Topic:
+      Value: /scout/trajectory
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Line Style: Billboards
+    Line Width: 0.04
+    Color: 193; 138; 255
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0.23
+    Alpha: 1
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/Path
+    Name: Global route
+    Topic:
+      Value: /scout/global_path
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Line Style: Billboards
+    Line Width: 0.09
+    Color: 255; 104; 22
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0.17
+    Alpha: 0.95
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Next waypoint
+    Topic:
+      Value: /scout/selected_leg
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/Path
+    Name: Verified path
+    Topic:
+      Value: /scout/path
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Line Style: Billboards
+    Line Width: 0.065
+    Color: 255; 248; 225
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0.55
+    Alpha: 1
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/Pose
+    Name: Goal
+    Topic:
+      Value: /scout/goal
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Shaft Length: 0.45
+    Shaft Radius: 0.05
+    Head Length: 0.19
+    Head Radius: 0.12
+    Color: 255; 223; 76
+    Shape: Arrow
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Exploration targets
+    Topic:
+      Value: /scout/exploration_targets
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Enabled: true
+    Value: true
+  - Class: rviz_default_plugins/Axes
+    Name: Scout
+    Length: 0.7
+    Radius: 0.035
+    Reference Frame: base_footprint
+    Enabled: true
+    Value: true
+  - Class: rviz_2d_overlay_plugins/TextOverlay
+    Name: Measured area
+    Enabled: true
+    Value: true
+    Topic:
+      Value: /scout/coverage_display
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_2d_overlay_plugins/TextOverlay
+    Name: Coverage history
+    Enabled: true
+    Value: true
+    Topic:
+      Value: /scout/measured_history
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  Tools:
+  - Class: rviz_default_plugins/Interact
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/FocusCamera
+  - Class: rviz_default_plugins/Measure
+  - Class: rviz_default_plugins/SetGoal
+    Topic: /goal_pose
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Target Frame: base_footprint
+      Angle: 0
+      Scale: 65
+      X: 0
+      Y: 0
+      Value: TopDownOrtho (rviz_default_plugins)
+    Saved:
+    - Class: rviz_default_plugins/TopDownOrtho
+      Name: Follow Scout
+      Target Frame: base_footprint
+      Angle: 0
+      Scale: 65
+      X: 0
+      Y: 0
+      Value: TopDownOrtho (rviz_default_plugins)
+    - Class: rviz_default_plugins/TopDownOrtho
+      Name: Mission overview
+      Target Frame: map
+      Angle: 0
+      Scale: 20
+      X: 0
+      Y: 0
+      Value: TopDownOrtho (rviz_default_plugins)
+Window Geometry:
+  Width: 1310
+  Height: 860
+  X: 28
+  Y: 48
+  Hide Left Dock: false
+  Hide Right Dock: false
+  QMainWindow State: 000000ff00000000fd00000004000000000000013c0000025ffc0200000008fb0000001200530065006c0065006300740069006f006e00000001e10000009b0000006400fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007302000001ed000001df00000185000000a3fb000000120056006900650077007300200054006f006f02000001df000002110000018500000122fb000000200054006f006f006c002000500072006f0070006500720074006900650073003203000002880000011d000002210000017afb000000100044006900730070006c00610079007301000000410000025f000000dd00fffffffb0000002000730065006c0065006300740069006f006e00200062007500660066006500720200000138000000aa0000023a00000294fb00000014005700690064006500530074006500720065006f02000000e6000000d2000003ee0000030bfb0000000c004b0069006e0065006300740200000186000001060000030c00000261000000010000010f0000025ffc0200000003fb0000001e0054006f006f006c002000500072006f00700065007200740069006500730100000041000000780000000000000000fb0000000a0056006900650077007301000000410000025f000000b000fffffffb0000001200530065006c0065006300740069006f006e010000025a000000b200000000000000000000000200000490000000a9fc0100000001fb0000000a00560069006500770073030000004e00000080000002e10000019700000003000004420000003efc0100000002fb0000000800540069006d00650100000000000004420000028900fffffffb0000000800540069006d00650100000000000004500000000000000000000001eb0000025f00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000

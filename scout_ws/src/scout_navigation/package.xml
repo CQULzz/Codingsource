@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>scout_navigation</name>
+  <version>0.1.0</version>
+  <description>Scout mission map, directed roadmap, terrain-aware planning and exploration</description>
+  <maintainer email="maintainer@localhost.local">Scout Research</maintainer>
+  <license>Proprietary</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>grid_map_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

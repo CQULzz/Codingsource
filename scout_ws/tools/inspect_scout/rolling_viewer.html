@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>隧道停滞复盘 · Tunnel120 / rolling 单臂</title>
+<style>
+:root{--ink:#182f42;--sub:#546b79;--line:#d6e0e4;--paper:#fff;--bg:#eff3f5;--sea:#007465;--blue:#105bc9;--amber:#ad5910;--red:#ae3435;--purple:#774d9e;--soft:#f5f8fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.53 "Noto Sans CJK SC","Microsoft YaHei","PingFang SC","WenQuanYi Micro Hei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1570px,100%);padding:18px clamp(12px,2.3vw,38px) 24px;margin:auto}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(23px,2.1vw,31px);line-height:1.3;letter-spacing:-.5px}
+h2{font-size:17px}h3{font-size:15px}small,.small{color:var(--sub);font-size:12px}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:var(--paper);border:1px solid #ced9de;border-radius:7px;min-height:32px;font-size:13px;padding:5px 11px;line-height:1.4;touch-action:manipulation}
+button:hover:not(:disabled){background:#eaf4f4;border-color:#6ba99f}button[aria-pressed=true],button[aria-pressed=true]:hover{background:#153d4b;color:white;border-color:#153d4b}button:disabled{cursor:default;color:#95a6ac;background:#f5f6f7}
+button:focus-visible,input:focus-visible,summary:focus-visible,canvas:focus-visible{outline:3px solid #0a94b9;outline-offset:3px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.apart{justify-content:space-between}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.label{font-size:12px;color:var(--sea);font-weight:700;letter-spacing:1px;margin-bottom:3px}
+.summary{display:flex;gap:clamp(15px,2.3vw,39px);align-items:center}.summary span{font-size:12px;color:var(--sub);display:block}.summary b{font-size:22px;font-weight:650;line-height:1.35}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:12px;min-width:0;overflow:hidden}
+.timeline{padding:12px 15px 11px;margin-bottom:12px}.jumps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px}
+.jumps button{text-align:left;padding:7px 10px;background:#f5f8fa;border-color:transparent;display:flex;align-items:baseline;gap:1px 8px;flex-wrap:wrap}.jumps b{font-size:15px}.jumps span{font-size:12px}
+.jumps [data-v="502"],.jumps [data-v="506"]{color:var(--red);background:#fdf2ee}.jumps button[aria-pressed=true]{background:#153d4b;color:white;border-color:#153d4b}
+.transport{display:flex;align-items:center;gap:12px;margin-top:11px}.step{display:flex;align-items:center;gap:7px}.step button{font-size:16px;width:35px;padding:2px}
+#version{width:62px;border:0;font-weight:700;outline-offset:0;background:none;-moz-appearance:textfield;appearance:textfield;padding:0 3px}
+#version::-webkit-inner-spin-button{appearance:none}.vbox{display:flex;align-items:center;border:1px solid var(--line);border-radius:6px;font-size:16px;color:var(--ink);padding:3px 0 3px 9px;height:32px;font-weight:700}
+#timer{color:var(--sub);min-width:58px}.scrub{flex:auto;display:flex;gap:10px;align-items:center;min-width:80px}.scrub input{width:100%;min-width:30px;margin:0;cursor:pointer;accent-color:var(--sea)}.scrub span{font-size:12px;color:var(--sub);white-space:nowrap}
+#segment{font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(332px,28vw,417px);gap:12px;align-items:start}
+.maphead{padding:11px 14px;gap:8px}.tools{gap:5px}.tools button{padding:4px 9px}.tools .zoom{font-weight:bold;width:32px;font-size:16px;padding:0}
+.stage{background:#e9eff1;border-block:1px solid var(--line);position:relative}
+canvas{display:block;width:100%;height:100%}
+#map{height:clamp(305px,24vw,390px);touch-action:none;cursor:grab}#map:active{cursor:grabbing}
+#fail{position:absolute;inset:0;display:grid;place-items:center;background:white;font-size:16px;text-align:center;padding:16px}#fail[hidden]{display:none}
+.legend{font-size:12px;gap:7px 15px;padding:10px 14px 4px;color:#314d5d}.legend span{display:inline-flex;align-items:center;gap:6px}
+i{display:inline-block}.line{width:22px;border-top:4px solid var(--blue);border-radius:1px}.line.plan{border-color:var(--sea)}.line.tail{border-top:3px dashed var(--amber)}.line.ghost{border-top:3px dotted #98576a}.line.window{border-top:3px dashed var(--purple)}
+.sw{width:12px;height:12px;box-shadow:inset 0 0 0 1px #24374820;border-radius:2px}
+#picker{padding:9px 14px 11px;font-size:12px;color:var(--sub);min-height:38px}
+.modes{border-top:1px solid var(--line);padding:9px 14px;background:#f8fafb;gap:6px 16px}.modes label{cursor:pointer;font-size:13px;display:flex;align-items:center;gap:5px}.modes input{margin:0;accent-color:var(--sea)}
+#routeInfo{font-size:13px;margin-left:auto;color:var(--sea);font-weight:600}
+.lensPanel{padding:13px 15px;margin-top:12px}.lenses{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:10px}
+.lens{background:#f5f8fa;border:1px solid var(--line);border-radius:8px;overflow:hidden;min-width:0;display:grid;grid-template-columns:36% minmax(0,1fr)}
+.lens canvas{height:116px;align-self:center}.ltext{padding:8px 8px 8px 11px;border-left:1px solid var(--line);align-content:center;font-size:13px}
+.ltext b{display:block;font-size:14px;margin:2px 0}.ltext span{color:var(--sub);display:block;font-size:12px}
+.focusChoice{display:flex;gap:5px}.focusChoice button{min-height:29px;font-size:12px}
+#flag{font-size:13px;margin-top:9px;color:#40586a}#flag strong{color:var(--red)}
+aside{display:grid;gap:12px;min-width:0}.note,.audit{padding:15px 17px}.note{border-top:4px solid var(--sea)}.note.alert{border-color:#b54740}
+.kicker{font-size:12px;color:var(--sub);font-weight:600;margin-bottom:3px}.note h2{font-size:20px;line-height:1.4}.note p,.audit p{font-size:13px;margin-top:6px;color:#344f60;line-height:1.65}
+.command{padding:9px 11px;border-radius:8px;background:#eef5f7;margin:12px 0 8px}.keyrow{display:flex;align-items:baseline;justify-content:space-between;gap:3px 10px;flex-wrap:wrap;padding:4px 0;font-size:13px}
+.keyrow span{color:var(--sub)}.keyrow b{font-weight:600}.command .keyrow:last-child{color:var(--blue)}.idle{color:var(--red)}.green{color:var(--sea)}
+.subgroup{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
+.legend .mute{opacity:.42}.result{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 10px;font-size:13px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+.result b{font-size:18px}.result small{grid-column:2}.result strong{grid-row:1 / 3;align-self:center;font-size:12px;padding:4px 7px;border-radius:6px;background:#e2f3ed;color:#006552}.result.warn strong{background:#fff0e6;color:var(--red)}
+details{padding:11px 15px;margin-top:12px;font-size:13px;color:#40586a}summary{cursor:pointer;font-weight:600;color:var(--ink)}details p{margin:7px 0 2px}footer{font-size:12px;margin-top:10px;color:var(--sub)}
+@media(max-width:1170px){.layout{grid-template-columns:minmax(0,1fr) 325px}.jumps button{display:block;text-align:center;padding:6px 3px}.jumps span{display:block}.lenses{gap:7px}.lens{grid-template-columns:1fr}.lens canvas{height:100px}.ltext{border-left:0;border-top:1px solid var(--line)}.note,.audit{padding:13px}.lensPanel{padding:12px}#map{height:300px}}
+@media(max-width:910px){.layout{display:flex;flex-direction:column;align-items:stretch}.mapcolumn{display:contents}.mapPanel{order:0}aside{order:1;grid-template-columns:1fr 1fr;align-items:start}.lensPanel{order:2;margin:0}.lens{grid-template-columns:37% 1fr}.lens canvas{height:114px}.ltext{border-left:1px solid var(--line);border-top:0}#map{height:clamp(230px,36vw,365px)}.summary b{font-size:18px}.transport{gap:8px}.timeline{padding:10px}}
+@media(max-width:680px){main{padding:12px 9px}header{gap:8px}.summary{width:100%;justify-content:space-between;gap:6px}.summary b{font-size:17px}.summary span{font-size:11px}.jumps{grid-template-columns:repeat(4,1fr);gap:4px}.jumps button{padding:4px 2px}.jumps b{font-size:13px}.jumps span{font-size:11px}.transport{flex-wrap:wrap}.scrub{order:3;flex-basis:100%}#segment{margin-left:auto;padding:4px 7px}.step{gap:4px}.step button{width:29px}.vbox{padding-left:6px}#version{width:48px}.maphead{padding:10px}.tools button{font-size:12px;padding:4px 7px}.tools .zoom{width:28px}.legend{padding:9px 10px 0;gap:5px 12px;font-size:11px}.legend .line{width:16px}.modes{padding:8px 10px;gap:6px 11px}#routeInfo{width:100%;margin-left:0;font-size:12px}aside{grid-template-columns:1fr}.lens{grid-template-columns:1fr}.ltext{border:0;border-top:1px solid var(--line);padding:7px}.ltext b{font-size:13px}.ltext span{font-size:11px}.lens canvas{height:106px}#map{height:242px}.lensPanel{order:1}.note h2{font-size:18px}.note p{font-size:13px}#picker{padding:9px 10px}.timeline{padding:8px}.lenses{gap:6px}.focusChoice button{padding:5px 8px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="label">TUNNEL 120　/　ROLLING 单臂　·　闭环仿真</div><h1>隧道停滞复盘</h1></div>
+<div class="summary"><div><span>v475 起实走</span><b>0.68 m</b></div><div><span>此后新增实测</span><b>0 格</b></div><div><span>末段连续静止</span><b>69.5 s</b></div></div></header>
+<section class="panel timeline" aria-label="仿真时序">
+<nav class="jumps" aria-label="跳转到关键帧">
+<button data-v="475"><b>v475</b><span>首次派发</span></button>
+<button data-v="489"><b>v489</b><span>开始倒车</span></button>
+<button data-v="501"><b>v501</b><span>A 入窗前</span></button>
+<button data-v="502"><b>v502</b><span>撤销并重选</span></button>
+<button data-v="505"><b>v505</b><span>B 入窗前</span></button>
+<button data-v="506"><b>v506</b><span>再次撤销</span></button>
+<button data-v="507"><b>v507</b><span>静止回读</span></button>
+<button data-v="1201"><b>v1201</b><span>终帧锁止</span></button>
+</nav>
+<div class="transport">
+<div class="step"><button id="back" aria-label="前一帧" title="前一帧 · 方向左键">←</button><label class="vbox">v<input type="number" id="version" min="474" max="1201" aria-label="输入版本号"></label><button id="next" aria-label="后一帧" title="后一帧 · 方向右键">→</button></div>
+<span id="timer"></span><div class="scrub"><span id="lo"></span><input id="seek" type="range" aria-label="分段时间轴"><span id="hi"></span></div><button id="segment"></button>
+</div>
+</section>
+<div class="layout">
+<div class="mapcolumn">
+<section class="panel mapPanel">
+<div class="row apart maphead"><h2>车体与中继路线</h2>
+<div class="row tools" aria-label="视窗">
+<button data-mode="fit">全景</button><button data-mode="car">车体</button><button data-mode="A">读格 A</button><button data-mode="B">读格 B</button>
+<button id="minus" class="zoom" aria-label="缩小">−</button><button id="plus" class="zoom" aria-label="放大">＋</button></div></div>
+<div class="stage"><canvas id="map" aria-label="等比例世界地图，可拖动平移、滚轮缩放"></canvas><div id="fail">正在核对本地地图…</div></div>
+<div class="row legend"><span><i class="line"></i>v475 起实走</span><span id="linePlan"><i class="line plan"></i>本帧近段 Path</span><span id="lineTail"><i class="line tail"></i>未下发尾段·动作还原</span><span id="lineOld"><i class="line ghost"></i>撤销前方案</span><span><i class="line window"></i>当前 HT 窗东界</span></div>
+<div class="row legend"><span><i class="sw" style="background:#b8ded1"></i>直测有分</span><span><i class="sw" style="background:#f6d79e"></i>直测无分</span><span><i class="sw" style="background:#576c7b"></i>否决</span><span><i class="sw" style="background:#c5c8db"></i>仅历史实测</span><span><i class="sw" style="background:#e7edef"></i>其余</span></div>
+<div id="picker"></div>
+<div class="row modes"><label><input id="showPlan" type="checkbox" checked>本帧近段</label><label><input id="showTail" type="checkbox" checked>未发尾段</label><label><input id="showOld" type="checkbox" checked>已撤方案</label><span id="routeInfo"></span></div>
+</section>
+<section class="panel lensPanel">
+<div class="row apart"><h2>同一读格，前后两帧</h2><div class="focusChoice"><button data-gate="0">A (−107, −24)</button><button data-gate="1">B (−103, 0)</button></div></div>
+<div class="lenses"><div class="lens"><canvas id="prevLens" aria-label="上一帧格窗"></canvas><div class="ltext" id="prevText"></div></div>
+<div class="lens"><canvas id="nowLens" aria-label="当前帧格窗"></canvas><div class="ltext" id="nowText"></div></div></div>
+<p id="flag"></p>
+</section>
+</div>
+<aside>
+<section class="panel note" id="note"><div class="kicker" id="stateLabel"></div><h2 id="title" aria-live="polite"></h2><p id="story"></p>
+<div class="command"><div class="keyrow"><span id="came"></span><b id="incoming"></b></div><div class="keyrow"><span id="go"></span><b id="outgoing"></b></div></div>
+<div class="keyrow"><span>车心 XY / m</span><b id="pose"></b></div><div class="keyrow"><span>车头朝向</span><b id="yaw"></b></div>
+<div class="keyrow"><span>v475 起实际路程</span><b id="driven"></b></div>
+<div class="keyrow"><span>累计实测 / 本帧新增</span><b id="area"></b></div>
+</section>
+<section id="check" class="panel audit"></section>
+</aside>
+</div>
+<details id="details"><summary>核验范围、图例与原始字段</summary>
+<p id="facts"></p>
+<p>本页只读正式签收的 rolling 单臂。共核 1,201 帧、1,200 个 0.1 s 间隔，双档的 2,402 条 HT 和里程消息逐字节一致。时间从 v1 计零。页面展示 v474–1201，拖动条按转折段和静止段分开。可输入版本号，或按左右方向键单步。Home / End 跳至展示首末。</p>
+<p>每格 4 cm，东为 +X，北为 +Y。底图由 v1 递推至本帧的 HT 原层生成，仅裁出本次复盘范围。窗外沿用上一次写入的任务图证据。颜色按否决、直测有分、直测无分、仅历史实测、其余依次判定。有分只表示八向均可读。白底斜纹区超出页面裁剪范围。紫线标 241 × 241 格当前窗的东侧外缘。固定起点 3 m 先验不作实测，也不补这两格的分。</p>
+<p>深蓝框为实姿上的核验包络，长 0.97 m、宽 0.74 m。框内深色箭头表示车头方向，蓝线只连接从 v475 到本帧的车心回读。绿线取原局部 Path，橙色虚线由冻结动作串还原，已核平移格序列散列。空心方块为近段切点，菱形为远站。红褐色是撤销时的旧方案，余下近段从上一帧 Path 去除已走动作，尾段仍未下发。图上未画推测的全局 Path。两个标记 A、B 是事后选取的固定世界读格，位置及字母不代表当帧触发了检查。</p>
+<p>两次原检查均读取朝西的 s4，平移门槛为 0.50。缺分时没有数值可供比较。按冻结规则，尾段上的读格位于对应假设车心以西 12 格。虚拟车心只解释读格偏移，车辆没有驶到那里。尾段缺分撤销中继意向，路网撤边计数为 0。本帧未找到可发方案与旧意向失效分开记录。代理预测、未发尾段和离线复核均不计入实走或实测增长。不能据此推断其余策略、安全性或所有远站不可达。</p>
+</details>
+<footer>滚轮缩放 · 拖动平移 · 双击恢复全景 · 左右键单步　｜　封存原件离线复盘，不连接车辆或在线服务。</footer>
+</main>
+<script id="evidence" type="application/json">@@DATA@@</script>
+<script>@@CODE@@</script>
+</body>
+</html>
