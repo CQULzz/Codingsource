@@ -1,5 +1,98 @@
 # Scout 仿真与真实回放数据图
 
+## 本地演示总入口
+
+[首页源文件](index.html)仅包含页面样式、文字和相对链接。Git 克隆不含本机 `evidence/`。准备好同一份本地演示图和查看器后，在 `scout_ws` 根目录运行以下命令还原首页。命令保留已有页面，并逐字节核对它与源码是否相同。可用浏览器直接打开 `evidence/visual/index.html`。
+
+~~~bash
+mkdir -p evidence/visual
+cp -n tools/inspect_scout/index.html evidence/visual/index.html
+cp -n tools/inspect_scout/launch_guide.html evidence/visual/launch_guide.html
+cmp tools/inspect_scout/index.html evidence/visual/index.html
+cmp tools/inspect_scout/launch_guide.html evidence/visual/launch_guide.html
+~~~
+
+[双击打开六个专题](../../evidence/visual/index.html) · [主 README 对接与文件清单说明](../../evidence/visual/INDEX.md) · [浏览器实测](../../evidence/visual/index_browser.json) · [测试程序](index_test.mjs) · [交付校验和](../../evidence/visual/index.sha256)
+
+各专题右上角的 [ROS 2 启动说明](launch_guide.html)按当前任务展开，展示已构建本机的准备条件、启动与退出方式。命令取自[项目操作说明](../SCOUT_DEMO.md)和[工作区 README](../../README.md)。浏览器只显示文本，不会启动 ROS、GPU 或显示进程。实录按录制轨迹重算，仿真导航和探索才有实体反馈。失败复盘只提供历史记录。首页源件与说明页应一同放入本机证据目录。
+
+首页仅引用原有图和查看器。首屏为主安装 Tunnel 实体实走，切换到实录换点、自主探索、自动返航、坡面或失败复盘时才加载对应本地图。十月查看器的 v19–24 数值内置，其余 352 个无损分块在同目录 oct86_layers。完整复制时须保留该目录和原文件名。网页不要求启动任何服务。切换专题可沿浏览器历史返回。仅展示签收版本和有明确边界的失败记录。新增场次可由 index.html 的 topics.return.more 单独链接，不用改原图。
+
+[隧道专题](../../evidence/visual/index.html#paths)新增独立的 Tunnel193 [六法总图](../../evidence/visual/tunnel193_six/six.png)、[转向近景](../../evidence/visual/tunnel193_six/six_detail.png)和[计时与复算说明](../../evidence/visual/tunnel193_six/guide.html)。六法同起点、同目标，各运行一次，与首图的 237 帧主安装演示分档。仿真秒按每拍 0.1 秒换算，墙钟记录整轮启动至结束。近景没有分段墙钟。首页还保留 [Indoor 三轮返航](../../evidence/visual/pivot391_prep/pivot_rviz.html)及[探索四组交叉对照](../../evidence/visual/cross391_prep/cross391.png)。[已封存任务的读者清单](closed_runs/README.md)列出各项原档、核验工具和运行顺序。
+
+## 探索 30 秒后的自动返航 · 两场单次闭环仿真
+
+[同尺度总图](../../evidence/visual/return30_pair.png) · [原始 RViz 画面与两个数据图，直接本地打开](../../evidence/visual/return30_pair_rviz.html) · [室内转角及逐拍动作](../../evidence/visual/indoor30_return.png) · [室内五张原图](../../evidence/visual/indoor30_return_rviz.html) · [等比例检查](../../evidence/visual/return30_pair_layout.json) · [文件散列](../../evidence/visual/return30_pair.sha256)
+
+从 [Indoor 30_01](/mnt/data/scout_research_20261219/review02_return_indoor_30_01/) 和 [Tunnel 30_01](/mnt/data/scout_research_20261219/review02_return_tunnel_30_01/) 分别核回[两场清退、扫体和签收](../../evidence/replay/return30_01/)。室内 441 个观测、440 拍、7,107 份旁录消息，隧道 516 个观测、515 拍、8,251 份旁录消息。按序核 HT、里程、规划和实体签收，原 observed、untraversed 及历史轨迹逐格或逐姿对照。再比对[室内导航复核](../../evidence/navigation/return_indoor30_01/README.md)与[隧道导航复核](../../evidence/navigation/return_tunnel30_01/README.md)的路径散列、里程、出界距离与验停。两轮首个原始头戳均为 0.1 s。v301 任务经过 30.0 s，观测戳 30.1 s，截图底栏 ROS 时钟 30.20 s。首张留图是 v2。十张原图嵌入本地页后逐张解码比对原 SHA-256。显示异步，不代表全部图层同时冻结。原 RViz 未打开 Scanned, undriven，数据图用归档原网格与顺序重建结果。
+
+- [Indoor 摘要](../../evidence/visual/indoor30_return.json)与[逐帧核验包](../../evidence/visual/indoor30_return_frames.json.gz)。v301 的 264 姿原路长 10.99529 m。v325 余路改变，v334 首控首次改变，v335 读到差异。实走 1.85058 m，含倒行 1.58225 m。v379 末次前进 2.944 cm 在 v380 读回。v380 姿态 (8.56, −1.36) m、153.435°，距初姿 8.66736 m。v380–440 共 61 个动作间隔均为空路、零动作，到 v440 已静止 6.0 s，追加 v441 共 6.1 s。v441 没有新导航。实扫 1,764 格中 367 格为车身新驶过，车心在去程扫体外行程、整车完全分离行程均为 0。余路与实发都未使用先验。
+- [v380 同图原因与局部动作](../../evidence/visual/indoor30_reason.json)。原导航只报 no_candidate，具体归因来自离线核验。两个车身格 (94, −19)、(94, −18) 在 v253 有新测量，v379 在图窗西侧之外仍有历史支撑，v380 重入图窗后历史实测保留，当前地面缺测，没有否决或硬障标记。旧路前 100 个动作、细分 141 拍，共 4.34164 m 仍可过。第 142 拍拟倒行 6 cm 的车身扫体缺这两格，其四项方向检查全过。原 9 条边中 7 条复验通过，另 2 条撤销。三个备选配置的 0.974427 m 与原余路开头 14 动作、30 拍重合。固定 v380 图只用当时及以前的观测，不把未下发前段、备选或其后的结果当作实走。不能据此判定物理无解或已经恢复。
+- [Tunnel 摘要](../../evidence/visual/tunnel30_return.json)与[逐帧核验包](../../evidence/visual/tunnel30_return_frames.json.gz)。v301 原计划 193 姿态都依序实走，返航 8.15529 m，184 拍前进、28 拍转向、3 拍静止。v506 位置到原点，v513 才恢复初始朝向，v514、515 静止确认，v516 仅回读。车心离开去程扫体的实测段为 5.28049 m。整车分离段 v415–485 共 71 拍，平移 2.62627 m，包含 7 拍原地转向。深绿带是这些间隔的实际闭格扫体并集，两种距离不相加。返航 2,937 个新增车身格与 158 个新增实测格分开计数。方向和车身余路分别有 88 和 49 帧用到先验，实发下一拍均未用先验。
+- 两张地图都是 75 像素每米，显示触发时局部图，保留全部真实轨迹、3 m 圈和扫体。总格数按完整任务图统计。使用 pair_path_ticks 与 rate_path_ticks 的两场各一次，环境和去程选点策略都不同。无排名或实车安全结论。
+
+从 scout_ws 复核。需要同一批签收归档、截图和现有的纯几何读取函数。只画图可从后两项开始，保持原 PNG 截图可读。
+
+~~~bash
+for name in return_indoor30 indoor30_reason return_tunnel30 return_indoor30_plot return30_plot
+do
+  OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 nice -n 19 ionice -c 3 python3 -B "tools/inspect_scout/$name.py" || exit 1
+done
+sha256sum -c evidence/visual/return30_pair.sha256
+~~~
+
+## 第三份实录 · 四个转动读格的坐标一致性
+
+[原始西向图和 16 个方向分](../../evidence/visual/third_rotation.png) · [旧路线与逐键复核](../../evidence/visual/third_rotation.json) · [图面和颜色核验](../../evidence/visual/third_rotation_layout.json) · [读取程序](third_rotation_read.py) · [制图](third_rotation_plot.py) · [文件散列](../../evidence/visual/third_rotation.sha256)
+
+按[预登记](../../evidence/perception/rotation_cross_v1/PROTOCOL.md)核 756 条索引，独立解码四个签发时刻和各自下一版的并集 v97、98、104、105、106、107，含 36 份 CDR、6 份源上下文和 18 份非零相位原生模型输出。世界读格、方向与掩码同步正逆置换，不插值。按原姿态序列与原动作复算 596 个读键实例和 19,072 个八方向读数，逐项核[感知独立账](../../evidence/perception/cross_review_01/README.md)。本组只核必要六版的原张量，未重新运行网络或调用控制。两处地图直接读取原始 HT 的 s4 层，标出格心和对应中心参考格，未把参考格当连续车心。
+
+- 四条原获准路线签发时，路线内去重后共 298 个读键，跨路线去重为 218 个。平移 260 个均无通过状态变化。原地转动 38 个中 4 个跨越 0.65。v104 的三处与 v105 的一处都在世界 Y = 0.20 m、X = −3.40 至 −3.28 m。相同物理西向在四种坐标表示下分别读原生 s4、s6、s0、s2。图中 16 个颜色均按未舍入分数检查，90° 四项未过、270° 两项未过，原轴和 180° 的四项都通过。坐标旋转没有改变实际车头。
+- v104→105 与 v105→106 固定旧路在原轴的方向门均过，旧扫体分别有 3、0 个当前缺测格。两次实际回放均在新实姿另签路径。v106→107 固定旧路在 180° 下方向门均过，原扫体仍缺 1 格，实际新实姿被拒接入。上一条路线重读与下一版导航决定分开。原录制位姿固定，没有执行计划，不能据此判断安全。该实录属于已知样本，两个相邻时刻也不能当独立地形试验。
+
+从 scout_ws 按序运行 third_rotation_read.py 和 third_rotation_plot.py，使用上面的单线程 CPU 前缀。重绘需要 v104 和 v105 原 HT。程序先从原件读数，再开交叉核验账。
+
+## 探索 20 秒后自动返航 · 两场单次闭环仿真
+
+[同尺度总图](../../evidence/visual/return20_pair.png) · [十张原始 RViz 画面与回执对照，单文件离线打开](../../evidence/visual/return20_pair_rviz.html) · [Indoor 摘要](../../evidence/visual/indoor20_return.json) · [Indoor 逐帧](../../evidence/visual/indoor20_return_frames.json.gz) · [Tunnel 摘要](../../evidence/visual/tunnel20_return.json) · [Tunnel 逐帧](../../evidence/visual/tunnel20_return_frames.json.gz) · [等比例复核](../../evidence/visual/return20_pair_layout.json) · [散列](../../evidence/visual/return20_pair.sha256)
+
+仅取 [Indoor 20_01](/mnt/data/scout_research_20261219/review02_return_indoor_20_01/) 与 [Tunnel 20_02](/mnt/data/scout_research_20261219/review02_return_tunnel_20_02/)。前者 [回执核验](../../evidence/replay/display_review/audit_review02_return_indoor_20_01.json) 和 [导航复核](../../evidence/navigation/return_reader02/indoor20_check01.json) 均已对照。后者 [回执核验](../../evidence/replay/return20_02/audit_review02_return_tunnel_20_02.json) 已对照。Tunnel 20_01 中断，单独保留，未读入总图。两场场景和策略不同，不据此给出算法排名。末帧只保留 HT、里程和执行回读，不补导航决策。离线页收录原 PNG 字节，时钟经逐张目检，未启动浏览器。两场首帧 v1 消息戳均为 0.1 s，首张截图均为 v2。返航触发与左上面板同为 v201，任务经过 20.0 s，HT 和里程戳 20.1 s，原图右下横轴末值 20.1 s，底栏 ROS Time 20.20 s。不能推断全部图层同步冻结。截图未开启 Scanned, undriven，HT 仅显示 s0。
+
+逐帧核 5,961 和 4,970 份旁录消息散列。从 v1 解析 HT、里程、动作、控制状态、原路径与实体回读，核对 682 份原轨迹、已观测和未驶栅格。v201 固定触发底图，逐世界格比对历史实测减否决、当版直接支撑减去程整车并集。直接支撑按当时任务地图口径，含仍有效的窗外历史，不等于当扫 fresh。v228 的 Indoor 发布地面有 63 格仅保留历史，当版已失去直接支撑，其中 19 格在余路扫体。规划观察器为旁路，不能替代消费缓冲。实际位姿以逐拍实体和里程对齐为准。正常退出及原网格扫体复核只说明该次仿真，不等同接触力学或实车安全。
+
+- 原计划与实际车心轨迹重合处只画实际一条，方向箭头沿运动。去程反序只作未执行的静态长度参照。室内去程 7.55529 m，返程 6.76000 m，169 拍全倒行。隧道去程 7.43857 m，返程 4.06627 m，4 拍倒行 0.22627 m，再用 7 拍原地左转 45°，96 拍前进 3.84 m。v201 两场原局部计划 170 与 103 个姿态均依序回读。隧道转向期间有中间反馈，原计划扫体 2,531 格和逐拍实走 2,524 格分开。
+- 去程参考为 v1 至 v201 实姿连续闭格并集，4 cm 一格。保守扫体半长 0.485 m、半宽 0.37 m，外观深绿带以车身 0.93 m × 0.70 m 画出。车心进入去程整车并集外的直测格，按正长度计 3.56 m、2.76 m，角点仅触不计。逐拍整车都与去程无交集且在触发与签发时均为直测的部分，Indoor 为 v238–285 发出、v239–286 读回的 1.92 m，Tunnel 为 v248–282 发出、v249–283 读回的 1.40 m。车身相对去程新驶过 1,631、1,503 格，均已在触发图直接支撑。随后新观测 20、1,724 格是另外的集合，未回填底图。
+- 两场初段都用固定 3 m 先验。Indoor 余路在 v214–254 有方向检查使用先验，峰值 17 项。v228–268 有车身格使用先验，峰值 45 格。v244 同时有 45 格和 11 项，实发下一拍的 494 格与 2 项均不依赖先验。两场返航 172、110 个实发间隔均无先验支撑或方向豁免。Tunnel 余路同样无先验。Indoor 首达 v370，v371–372 静止确认，v373 再静止。Tunnel 首达 v308，v309–310 静止确认，v311 再静止。两场终姿均回到起点和 0° 朝向。
+
+在 scout_ws 下复算。执行入口只做离线 CPU 读档，保留原收件和外部审计散列。已有逐帧包时可单独运行最后一个绘图脚本。离线对照页另需原始截图。
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+nice -n 19 ionice -c 3 python3 -B tools/inspect_scout/return_indoor20.py
+nice -n 19 ionice -c 3 python3 -B tools/inspect_scout/return_tunnel20.py
+nice -n 19 ionice -c 3 python3 -B tools/inspect_scout/return20_plot.py
+sha256sum --check --quiet evidence/visual/return20_pair.sha256
+```
+
+## real86 固定输入旋转 · v198 / v199
+
+[旋转机制图](../../evidence/visual/rotation198.png) · [独立核验 JSON](../../evidence/visual/rotation198.json) · [版面检查](../../evidence/visual/rotation198_layout.json) · [散列](../../evidence/visual/rotation198.sha256) · [读档脚本](rotation_read.py) · [制图脚本](rotation_plot.py)
+
+该页只读已封存的 `real86.3mx6dmo1` 两个真实时刻。原始 291×291 `float32` 输入绕整数图心做 0°、90°、180°、270° 离散旋转，输出按世界轴和方向通道映回后再逐项核对。v198 的固定原路线 116 个检查键在四相位分别为 116、116、115、115 个通过，180° 与 270° 各有一个不同的 `s1` 平移键低于 0.50。v199 四相位分别有 30、33、24、30 个低于门槛。非零相位低分并集为 35 个，其中 20 个四相位都低。270° 的 30 个低分中有 1 个已在 v198 低分，新增跌破为 29 个。
+
+图中 A/B 两个读格是原路线第 30 / 27 动作的方向门，颜色只用于显示 v198 原 `s1` 通道的空间位置。车身扫体、Path、读格和车心参考格均来自原记录。旋转试验没有转动车头、没有执行控制，也不能推出碰撞、可通行或物理安全结论。v199 原坐标的撤边和 `hybrid_budget` 是该帧自己的回执，不能归因于图像坐标旋转。
+
+在 `scout_ws` 下可用低优先 CPU 复核。
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+nice -n 19 ionice -c 3 python3 -B tools/inspect_scout/rotation_read.py
+nice -n 19 ionice -c 3 python3 -B tools/inspect_scout/rotation_plot.py
+sha256sum --check --quiet evidence/visual/rotation198.sha256
+```
+
+第 2 版逐格按未舍入分数判定并打印 16 项。v199 的 A 点在 180° 和 270° 分别为 0.526113 和 0.585969，均通过。B 四项仍都低于 0.50。A、B 相对各自车心参考格的 X 和 Y 偏移各 0.36 m，斜距 0.509 m。车心参考格来自原动作触及的闭格，不代表实车经过这些格的中心。原图东北向 s1 仅供定位，方向按每个动作单独检查。v199 的 116 项都取旧计划固定读格，独立于新实姿搜索。两个物理时刻各有四种坐标选择。原始模型输出来自[固定输入试验](../../evidence/perception/rotation_consistency_v1/PROTOCOL.md)。[旧版误标及留档说明](../../evidence/visual/rotation198_superseded_v1/README.md)仅用于追溯。第 2 版 PNG 的 SHA-256 为 `b828e7a95d2423ed3e368c6cde3058cf2e9d37117aac59f2d0906f0444b4cb3f`，独立核验 JSON 未改动。
+
 ## Tunnel120 中继四臂 · 正式核验
 
 [一页总图](../../evidence/visual/relay120_four.png) · [曲线、实走和分歧数据](../../evidence/visual/relay120_four.json) · [四臂逐帧核验包](../../evidence/visual/relay120_four_frames.json.gz) · [版面检查](../../evidence/visual/relay120_four_layout.json) · [散列](../../evidence/visual/relay120_four.sha256)

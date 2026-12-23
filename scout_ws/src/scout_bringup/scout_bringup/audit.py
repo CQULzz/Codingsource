@@ -81,7 +81,7 @@ class Audit(Node):
         super().__init__("scout_audit")
         path = self.declare_parameter("output_file", "scout_audit.jsonl").value
         self.file = Path(path).open("x", encoding="utf-8", buffering=1) if path else None
-        self.overlay = None
+        self.overlay = self.vehicle = None
         self.garage = self.declare_parameter("garage_display", False).value
         if self.declare_parameter("show_overlay", False).value:
             from rviz_2d_overlay_msgs.msg import OverlayText
@@ -97,6 +97,12 @@ class Audit(Node):
                                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
             self.highlight = self.create_publisher(MarkerArray, "/scout/selected_leg",
                                                   QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+            if not self.garage:
+                from scout_bringup.vehicle_display import VehicleView
+                self.vehicle = VehicleView(self.display.replay)
+                durable = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+                self.body_pub = self.create_publisher(MarkerArray, "/scout/measured_vehicle", durable)
+                self.goal_pub = self.create_publisher(MarkerArray, "/scout/current_goal", durable)
         qos = QoSProfile(depth=8, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         for name, msg_type in (
             ("points", PointCloud2), ("elevation", PointCloud2), ("ht", GridMap),
@@ -105,8 +111,8 @@ class Audit(Node):
             ("execution_status", String), ("exploration_targets", MarkerArray),
             ("untraversed", OccupancyGrid),
         ):
-            # The visual-only monitor needs just the status and global waypoint list.
-            if not self.file and name not in ("navigation_status", "global_path"):
+            # Body and translation annotations must use measured odometry, never a path.
+            if not self.file and name not in ("navigation_status", "global_path") and not (name == "odom" and self.vehicle):
                 continue
             self.create_subscription(msg_type, "/scout/" + name,
                                      lambda msg, topic=name: self.report(topic, msg),
@@ -114,8 +120,16 @@ class Audit(Node):
         if self.file:
             self.create_subscription(PoseStamped, "/goal_pose", lambda msg: self.report("goal_pose", msg), 1)
 
+    def show_vehicle(self, result):
+        if result is not None:
+            body, goal = result
+            self.body_pub.publish(body)
+            self.goal_pub.publish(goal)
+
     def show_status(self, state):
         from rviz_2d_overlay_msgs.msg import OverlayText
+        if self.vehicle:
+            self.show_vehicle(self.vehicle.decide(state))
         lines = self.display.lines(state)
         text = "\n".join("  " + line for line in lines)
         ready = state.get("ok") or state["status"] == "waiting_goal"
@@ -154,6 +168,10 @@ class Audit(Node):
 
     def report(self, topic, msg):
         row = {"received_ns": time.time_ns(), "topic": topic}
+        if self.vehicle and topic == "odom":
+            self.show_vehicle(self.vehicle.observe(msg))
+            if not self.file:
+                return
         if self.overlay and topic == "global_path":
             from scout_bringup.mission_display import selected_leg
             self.highlight.publish(selected_leg(msg))

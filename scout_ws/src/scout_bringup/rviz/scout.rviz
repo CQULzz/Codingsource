@@ -302,6 +302,7 @@ Visualization Manager:
       Reliability Policy: Reliable
       Durability Policy: Transient Local
       Depth: 1
+    Buffer Length: 1
     Line Style: Billboards
     Line Width: 0.04
     Color: 193; 138; 255
@@ -320,6 +321,7 @@ Visualization Manager:
       Reliability Policy: Reliable
       Durability Policy: Transient Local
       Depth: 1
+    Buffer Length: 1
     Line Style: Billboards
     Line Width: 0.09
     Color: 255; 104; 22
@@ -348,6 +350,7 @@ Visualization Manager:
       Reliability Policy: Reliable
       Durability Policy: Transient Local
       Depth: 1
+    Buffer Length: 1
     Line Style: Billboards
     Line Width: 0.065
     Color: 255; 248; 225
@@ -358,20 +361,14 @@ Visualization Manager:
     Alpha: 1
     Enabled: true
     Value: true
-  - Class: rviz_default_plugins/Pose
+  - Class: rviz_default_plugins/MarkerArray
     Name: Goal
     Topic:
-      Value: /scout/goal
+      Value: /scout/current_goal
       History Policy: Keep Last
       Reliability Policy: Reliable
       Durability Policy: Transient Local
       Depth: 1
-    Shaft Length: 0.45
-    Shaft Radius: 0.05
-    Head Length: 0.19
-    Head Radius: 0.12
-    Color: 255; 223; 76
-    Shape: Arrow
     Enabled: true
     Value: true
   - Class: rviz_default_plugins/MarkerArray
@@ -384,11 +381,14 @@ Visualization Manager:
       Depth: 1
     Enabled: true
     Value: true
-  - Class: rviz_default_plugins/Axes
-    Name: Scout
-    Length: 0.7
-    Radius: 0.035
-    Reference Frame: base_footprint
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Measured Scout
+    Topic:
+      Value: /scout/measured_vehicle
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
     Enabled: true
     Value: true
   - Class: rviz_2d_overlay_plugins/TextOverlay

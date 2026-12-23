@@ -9,12 +9,14 @@ from grid_map_msgs.msg import GridMap
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.serialization import serialize_message
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Header, String
-from visualization_msgs.msg import MarkerArray
+from visualization_msgs.msg import Marker, MarkerArray
 
-from .engine import Engine
-from .messages import decode_grid, markers, observed, path, stamp_ns, stamped, xytheta
+from .engine import Engine, swept_cells
+from .handoff import Handoff, check_options
+from .messages import decode_grid, markers, observed, path, prior_marker, stamp_ns, stamped, xytheta
 
 
 def reliable(depth=1, durable=True):
@@ -26,6 +28,51 @@ def record(row):
     return String(data=json.dumps(row, allow_nan=False, separators=(",", ":")))
 
 
+class DispatchError(Exception):
+    """A writer may already have delivered a command. Never issue a replacement ACK."""
+
+
+def prepared(out, messages):
+    """Check every key, ROS type and serialization before registering a dispatch."""
+    batch = []
+    for key, msg in messages.items():
+        writer = out[key]
+        if not isinstance(msg, getattr(writer, "msg_type", type(msg))):
+            raise TypeError("wrong ROS message type for " + key)
+        serialize_message(msg)
+        batch.append((key, writer, msg))
+    return batch
+
+
+def replay_revision(node):
+    """Number output sets separately when multiple requests use the same map."""
+    if getattr(node, "_sent_map", None) == node.last:
+        return node._view_revision + 1
+    return 0
+
+
+def dispatch(node, batch, log=None):
+    """Transport errors are fatal. A partial publication cannot be rolled back."""
+    if getattr(node, "handoff", None) and getattr(node, "_sent_map", None) == node.last:
+        raise DispatchError(f"duplicate exploration dispatch for map {node.last}")
+    if not node.sim:
+        node._view_revision = replay_revision(node)
+    node._sent_map = node.last
+    try:
+        for key, writer, message in batch:
+            writer.publish(message)
+        if log is not None:
+            key = "log"
+            node.get_logger().info(log)
+    except Exception as exc:
+        node._uncertain_map = node.last
+        error = f"Dispatch failed at {key} on map {node.last}. Delivery may be partial, stopping without reissue"
+        try:
+            node.get_logger().error(error)
+        finally:
+            raise DispatchError(error) from exc
+
+
 class Planner(Node):
     def __init__(self):
         super().__init__("scout_planner")
@@ -33,14 +80,42 @@ class Planner(Node):
             return self.declare_parameter(name, default).value
         self.frame = param("frame_id", "map")
         self.sim = param("sim_prior", False)
-        self.e = Engine(param("default_goal", ""), sim_prior=self.sim,
-                        mode=param("mode", "navigation"), policy=param("policy", "pair"),
-                        search_profile=param("search_profile", "baseline"),
-                        prefix_profile=param("prefix_profile", "progress"),
-                        update_profile=param("update_profile", "full"),
-                        scanner_profile=param("scanner_profile", ""),
-                        recovery_profile=param("recovery_profile", "none"),
-                        terminal_profile=param("terminal_profile", "none"))
+        goal, mode = param("default_goal", ""), param("mode", "navigation")
+        options = dict(sim_prior=self.sim, mode=mode, policy=param("policy", "pair"),
+                       search_profile=param("search_profile", "baseline"),
+                       prefix_profile=param("prefix_profile", "progress"),
+                       update_profile=param("update_profile", "full"),
+                       scanner_profile=param("scanner_profile", ""),
+                       recovery_profile=param("recovery_profile", "none"),
+                       terminal_profile=param("terminal_profile", "none"))
+        self.relay_profile = param("relay_profile", "off")
+        incremental_low = param("incremental_low", False)
+        if type(incremental_low) is not bool:
+            raise ValueError("incremental_low must be a bool")
+        if incremental_low:
+            if (self.sim is not True or self.context.get_domain_id() != 77
+                    or self.get_parameter("use_sim_time").value is not True
+                    or self.relay_profile != "off"):
+                raise ValueError("incremental_low requires ordinary AEDE domain 77 with simulated time")
+            options.update(incremental_low=True, aede_scene=param("aede_scene", ""))
+        exploration = self.sim and mode == "exploration"
+        return_profile = param("return_profile", "progress")
+        if exploration and options["prefix_profile"] != "progress":
+            raise ValueError("exploration requires prefix_profile:=progress, use return_profile for timed return")
+        delay = check_options(param("return_after_s", "0"), self.relay_profile,
+                              exploration=exploration, policy=options["policy"],
+                              return_profile=return_profile, scene=param("return_scene", ""),
+                              search=options["search_profile"], update=options["update_profile"], goal=goal)
+        if (delay or self.relay_profile != "off") and (
+                self.context.get_domain_id() != 77 or not self.get_parameter("use_sim_time").value):
+            raise ValueError("exploration handoff requires local AEDE domain 77 and simulated time")
+        self.handoff = (Handoff(delay, return_profile)
+                        if exploration and self.context.get_domain_id() == 77 else None)
+        if self.relay_profile == "off":
+            self.e = Engine(goal, **options)
+        else:
+            from scout_exploration.runtime import make_engine
+            self.e = make_engine(goal, relay_profile=self.relay_profile, **options)
         if self.e.terminal_profile == "evidence" and self.context.get_domain_id() != 77:
             raise ValueError("terminal evidence requires the local AEDE simulation domain 77")
         if self.e.prefix_profile == "sensor" and self.context.get_domain_id() != 77:
@@ -89,15 +164,24 @@ class Planner(Node):
             v = odom.twist.twist.linear.x
             gear = (1 if v > 0. else -1) if isfinite(v) and abs(v) > .025 else None
             self.e.ingest(decode_grid(grid), measured, gear=gear)
+            if self.sim and getattr(self, "handoff", None):
+                self.handoff.on_map(self.e, height=self.z)
             self.publish()
-        except (ValueError, KeyError, RuntimeError, ImportError, AssertionError) as exc:
+        except (ValueError, KeyError, RuntimeError, ImportError, AssertionError, TypeError, OverflowError) as exc:
             self.reject(exc)
 
     def execution(self, msg):
         try:
             event = json.loads(msg.data)
-            self.e.feedback(event["state"], int(event["path_stamp_ns"]),
-                            event.get("source_version", event.get("version")))
+            if getattr(self, "relay_profile", "off") != "off":
+                if (not isinstance(event, dict) or type(event.get("path_stamp_ns")) is not int
+                        or type(event.get("source_version")) is not int):
+                    # Path may precede ACK. An unbound status cannot authorize a relay.
+                    return
+                self.e.feedback(event["state"], event["path_stamp_ns"], event["source_version"])
+            else:
+                self.e.feedback(event["state"], int(event["path_stamp_ns"]),
+                                event.get("source_version", event.get("version")))
         except (ValueError, KeyError, TypeError, ImportError) as exc:
             self.get_logger().error(f"Execution feedback rejected: {exc}")
 
@@ -105,18 +189,23 @@ class Planner(Node):
         try:
             if msg.header.frame_id != self.frame:
                 raise ValueError("goal must be in "+self.frame)
-            self.e.goal = xytheta(msg.pose)
-            self.e.target_locked = False
-            self.e.mode = "navigation"
+            target = xytheta(msg.pose)
+            if self.sim and getattr(self, "handoff", None):
+                self.handoff.request(self.e, target)
+                return
+            self.e.manual_goal(target)
             if self.sim and self.e.path:
                 self.e.feedback("invalidated")
             if self.e.mission and self.e.mission.ns == self.last:
                 self.publish()
-        except (ValueError, KeyError, RuntimeError, ImportError, AssertionError) as exc:
+        except (ValueError, KeyError, RuntimeError, ImportError, AssertionError, TypeError, OverflowError) as exc:
             # Invalid user input cancels a previous goal, including a queued
             # automatic selection. It may never silently resume on the next scan.
-            self.e.mode, self.e.goal, self.e.target = "navigation", "", None
-            self.e.target_locked = False
+            if self.sim and getattr(self, "handoff", None):
+                self.handoff.request(self.e, "", str(exc))
+                self.get_logger().error(f"Invalid goal: {exc}")
+                return
+            self.e.manual_goal("")
             if self.header:
                 self.reject(exc)
             else:
@@ -131,7 +220,11 @@ class Planner(Node):
         return self.header
 
     def reject(self, exc):
+        if getattr(self, "_uncertain_map", None) == self.last:
+            raise DispatchError(f"cannot retract a partial dispatch on map {self.last}") from exc
         self.get_logger().error(str(exc))
+        if self.sim and getattr(self, "handoff", None):
+            self.e.interrupt_exploration("input_rejected")
         self.e.path, self.e.hubs, self.e.word = [], [], ""
         self.e.issued_ns = self.e.issued_version = None
         h = self.issue_header()
@@ -139,33 +232,58 @@ class Planner(Node):
                    search_profile=self.e.search_profile,
                    plan_ns=stamp_ns(h), version=self.e.mission.version if self.e.mission else 0,
                    word="", path_poses=0)
-        for k in ("path", "global_path"):
-            self.out[k].publish(Path(header=h))
-        self.out["actions"].publish(record(row))
-        self.out["navigation_status"].publish(record(row))
+        if self.sim and getattr(self, "handoff", None):
+            self.handoff.annotate(row)
+        refusal = record(row)
+        messages = dict(path=Path(header=h), global_path=Path(header=h), actions=refusal)
+        if getattr(self, "_roadmap_visible", False):
+            # The last measured track is historical evidence. Clear only the proposed geometry.
+            for topic in ("roadmap", "exploration_targets"):
+                messages[topic] = MarkerArray(markers=[Marker(header=h, action=Marker.DELETEALL)])
+        if not self.sim:
+            if self.e.mission and self.e.mission.ns == self.last:
+                row.update(map_ns=self.last, replay_revision=replay_revision(self))
+            else:
+                row["unmatched_input"] = True
+        messages["navigation_status"] = record(row) if not self.sim else refusal
+        dispatch(self, prepared(self.out, messages))
+        self._roadmap_visible = False
 
     def publish(self):
         e, h = self.e, self.header
         row = e.plan()
         issue = self.issue_header()
         row.update(map_ns=self.last, plan_ns=stamp_ns(issue))
-        e.issued_ns, e.issued_version = stamp_ns(issue), e.mission.version
+        if self.sim and getattr(self, "handoff", None):
+            self.handoff.annotate(row, e.mission)
+        if not self.sim:
+            row["replay_revision"] = replay_revision(self)
         roadmap, candidates = markers(h, e, self.z+.13)
-        self.out["observed"].publish(observed(h, e.mission, self.z-.02))
-        self.out["untraversed"].publish(observed(h, e.mission, self.z+.01, undriven=True))
-        self.out["trajectory"].publish(path(h, e.trajectory, self.z+.06))
-        self.out["roadmap"].publish(roadmap)
-        self.out["exploration_targets"].publish(candidates)
+        if self.sim and row.get("prior_cells"):
+            # The body envelope and directional readers have different support tests.
+            body = swept_cells(e.path, e.word) if row.get("swept_prior_cells") else ()
+            mark = prior_marker(h, e.mission, self.z+.18, body)
+            roadmap.markers.append(mark)
+            row["prior_sweep_marked"] = len(mark.points)
+        messages = dict(observed=observed(h, e.mission, self.z-.02),
+                        untraversed=observed(h, e.mission, self.z+.01, undriven=True),
+                        trajectory=path(h, e.trajectory, self.z+.06), roadmap=roadmap,
+                        exploration_targets=candidates)
         if e.target is not None:
-            self.out["goal"].publish(stamped(h, e.target, self.z+.15))
-        self.out["global_path"].publish(path(issue, e.hubs, self.z+.16))
-        self.out["actions"].publish(record({k: row[k] for k in
-                                             ("stamp_ns", "plan_ns", "version", "ok", "word")}))
-        self.out["path"].publish(path(issue, e.path, self.z))
-        self.out["navigation_status"].publish(record(row))
-        self.get_logger().info(f"v{row['version']} t={self.last} {row['status']}, "
-                               f"{row['sites']} hubs, {row['path_poses']} poses, "
-                               f"{row['map_ms']:.0f}+{row['planner_ms']:.0f} ms")
+            messages["goal"] = stamped(h, e.target, self.z+.15)
+        messages.update(global_path=path(issue, e.hubs, self.z+.16),
+                        actions=record({k: row[k] for k in ("stamp_ns", "plan_ns", "version", "ok", "word")}),
+                        path=path(issue, e.path, self.z), navigation_status=record(row))
+        log = (f"v{row['version']} t={self.last} {row['status']}, "
+               f"{row['sites']} hubs, {row['path_poses']} poses, "
+               f"{row['map_ms']:.0f}+{row['planner_ms']:.0f} ms")
+        batch = prepared(self.out, messages)
+        e.issued_ns, e.issued_version = stamp_ns(issue), e.mission.version
+        bind = getattr(e, "bind_issue", None)
+        if bind is not None:
+            bind(e.issued_ns, e.issued_version)
+        dispatch(self, batch, log)
+        self._roadmap_visible = True
 
 
 def main(args=None):

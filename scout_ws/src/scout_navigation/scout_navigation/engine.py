@@ -1,6 +1,7 @@
 """State shared by ROS, the NPZ audit utility, and the exploration policy."""
 from math import atan2, ceil, cos, dist, isfinite, pi, sin
 from inspect import signature
+from functools import lru_cache
 from time import perf_counter
 
 from . import lattice as T
@@ -125,11 +126,21 @@ def egress(layer, start, goal):
     return [], "", why
 
 
+@lru_cache(maxsize=256)
+def _added_body(heading, previous, command):
+    """Local geometry only. No map, permission or directional check is cached."""
+    dx, dy, h = T.step((0, 0, heading), previous)
+    prior = set(template(heading, previous)[0])
+    return tuple((x, y) for x, y in template(h, command)[0]
+                 if (x+dx, y+dy) not in prior)
+
+
 def swept_cells(points, word, readers=None):
     """Union of touched closed body cells, distinct from HT gate-only readers."""
     if len(points) != len(word)+1:
         raise ValueError("action/path length mismatch")
     cells = set()
+    previous = None
     if not word:
         return geometry((0., 0.), (*points[0], 0), (0., 0.))[0]
     for a, b, cmd in zip(points, points[1:], word):
@@ -138,10 +149,15 @@ def swept_cells(points, word, readers=None):
             return dist(q[:2], target[:2]) < 1.e-10 and abs(angle(q[2]-target[2])) < 1.e-10
         if exact(a, world(u)) and exact(b, world(T.step(u, cmd))):
             body, gates, _ = template(u[2], cmd)
+            # A preceding exact step contributed its entire footprint to this union.
+            if previous is not None and previous[0] == u:
+                body = _added_body(previous[1], previous[2], cmd)
+            previous = T.step(u, cmd), u[2], cmd
             cells.update((u[0]+dx, u[1]+dy) for dx, dy in body)
             if readers is not None:
                 readers.update((u[0]+dx, u[1]+dy, h, z) for dx, dy, h, z in gates)
         else:
+            previous = None
             ds = dist(a[:2], b[:2])
             action = ((ds if cmd == "F" else -ds), 0.) if cmd in "FR" else (0., angle(b[2]-a[2]))
             if not exact(advance((*a, 0), action), b):
@@ -190,20 +206,31 @@ def parse_goal(value):
 class Engine:
     def __init__(self, goal="", *, sim_prior=False, mode="navigation", policy="pair",
                  search_profile="baseline", prefix_profile="progress", update_profile="full",
-                 scanner_profile="", recovery_profile="none", terminal_profile="none"):
+                 scanner_profile="", recovery_profile="none", terminal_profile="none",
+                 incremental_low=False, aede_scene=""):
         if mode not in ("navigation", "exploration"):
             raise ValueError("mode must be navigation or exploration")
         self.mode, self.policy, self.sim_prior = mode, policy, sim_prior
         if search_profile not in ("baseline","repair"):
             raise ValueError("search_profile must be baseline or repair")
         self.search_profile = search_profile
-        if update_profile not in ("full", "incremental"):
-            raise ValueError("update_profile must be full or incremental")
+        if update_profile not in ("full", "incremental", "ports"):
+            raise ValueError("update_profile must be full, incremental or ports")
         self.update_profile = update_profile
+        if type(incremental_low) is not bool:
+            raise ValueError("incremental_low must be a bool")
+        if incremental_low:
+            if sim_prior is not True or aede_scene not in ("indoor", "tunnel"):
+                raise ValueError("incremental_low requires Indoor or Tunnel with a simulation prior")
+            self._incremental_low = True
         if prefix_profile not in ("progress","detour","probe","sensor"):
             raise ValueError("prefix_profile must be progress, detour, probe or sensor")
         self.prefix_profile, self.detours = prefix_profile, None
-        self.goal = parse_goal(goal)
+        self.reselect = goal == "auto_reselect"
+        if self.reselect and (sim_prior or mode != "navigation"):
+            raise ValueError("auto_reselect requires replay navigation without a simulation prior")
+        self._supported_stop = self._takeover = None
+        self.goal = parse_goal("auto" if self.reselect else goal)
         if prefix_profile == "sensor":
             if not (sim_prior and mode == "navigation" and isinstance(self.goal, tuple)
                     and scanner_profile == "aede_planar_helios"):
@@ -230,6 +257,7 @@ class Engine:
         self.untraversed_cells = 0
         self.last_exec = "idle"
         self.issued_ns = self.issued_version = None
+        self._interrupted_issue = None
         self.target = None
         self.path = []
         self.target_locked = False
@@ -259,7 +287,10 @@ class Engine:
             raise ValueError("matched HT window is not centered on measured odometry")
         if self.mission is None:
             self.mission = Mission("scout", address, sim_prior=self.sim_prior,
-                                   start_xy=(0., 0.) if self.sim_prior else measured[:2])
+                                   start_xy=(0., 0.) if self.sim_prior else measured[:2],
+                                   incremental_low=getattr(self, "_incremental_low", False))
+            if self.update_profile == "ports" and self.sim_prior:
+                self.mission._port_spans = True
         m = self.mission
         m.ingest_ht(packet, task=m.task, parent=m.version, root=address, readbacks=readbacks)
         self.measured = (*measured, int(gear))
@@ -302,7 +333,32 @@ class Engine:
             failures.append((t, plan["status"]))
         return dict(ok=False, status="no_verified_hub", auto_failures=failures)
 
+    def interrupt_exploration(self, reason):
+        """Withdraw an exploration dispatch without reporting a failed visit.
+
+        The caller owns mode and goal arbitration. Keep the current measured
+        ingress, map, graph, visit history and execution evidence intact.
+        """
+        if reason not in ("manual_goal", "return_home", "input_rejected"):
+            raise ValueError("unknown exploration interruption")
+        if self.issued_ns is not None or self.issued_version is not None:
+            self._interrupted_issue = (self.issued_ns, self.issued_version)
+        self.issued_ns = self.issued_version = None
+        self.path, self.hubs, self.word = [], [], ""
+        self.target, self.target_locked = None, False
+        self.intermediate = self.prefix_source = self.decision = self.result = None
+        self.terminal_word, self.terminal_evidence = "", None
+        self.last_exec = "idle"
+
     def feedback(self, state, path_stamp_ns=None, version=None):
+        # A same-map takeover may reissue the exact same clock/version pair.
+        # No external report can identify which of those dispatches it names.
+        # Internal invalidation has neither field and remains available.
+        if self._interrupted_issue is not None and (path_stamp_ns is not None or version is not None):
+            old_ns, old_version = self._interrupted_issue
+            if ((path_stamp_ns is None or path_stamp_ns == old_ns) and
+                    (version is None or version == old_version)):
+                return False
         if path_stamp_ns is not None and path_stamp_ns != self.issued_ns:
             return False
         if version is not None and version != self.issued_version:
@@ -369,10 +425,13 @@ class Engine:
                 if not m.layer.ok(u, cmd):
                     return None
                 if m.prior:
-                    _, keys, cells = template(u[2], cmd)
-                    prior_checks += int(any((u[0]+dx, u[1]+dy) not in m.direct for dx, dy in cells)
-                                        or any((u[0]+dx, u[1]+dy) not in m.scores
-                                               for dx, dy, *_ in keys))
+                    if getattr(m, "_port_spans", False):
+                        prior_checks += m.layer.uses_prior(u[0], u[1], u[2], cmd)
+                    else:
+                        _, keys, cells = template(u[2], cmd)
+                        prior_checks += int(any((u[0]+dx, u[1]+dy) not in m.direct for dx, dy in cells)
+                                            or any((u[0]+dx, u[1]+dy) not in m.scores
+                                                   for dx, dy, *_ in keys))
             else:
                 length = dist(a[:2], b[:2])
                 delta = angle(b[2]-a[2])
@@ -542,7 +601,63 @@ class Engine:
             return self._approach(goal,result)
         return result
 
+    def manual_goal(self, goal):
+        """A user goal or cancellation ends automatic selection for this mission."""
+        if goal != "":
+            quantize(goal)
+        if self.reselect or self._takeover is not None:
+            previous = self._takeover["old_goal"] if self._takeover else self.target
+            self._takeover = dict(enabled=False, event="manual" if goal else "cancelled",
+                                  old_goal=previous, new_goal=goal or None)
+        self.reselect = self.target_locked = False
+        self._supported_stop = None
+        self.mode, self.goal = "navigation", goal
+        if not goal:
+            self.target = None
+
     def plan(self):
+        if not self.reselect:
+            row = self._plan_once()
+            if self._takeover is not None:
+                row["auto_selection"], self._takeover = self._takeover, None
+            return row
+
+        started = perf_counter()
+        m = self.mission
+        old = self.goal if self.target_locked else None
+        row = self._plan_once()
+        event = dict(enabled=True, old_goal=old, event="held" if old else "search")
+        # Only a previously supported, still-locked exact stop can lose support.
+        # An ingress, edge, direction or search failure alone cannot release it.
+        supported = None
+        if old is not None:
+            body = geometry((0., 0.), (*old, 0), (0., 0.))[0]
+            missing = body - m.layer.support
+            supported = not missing
+            if missing and self._supported_stop == (m.version-1, old):
+                if row["ok"] or self.path or self.hubs or self.word:
+                    raise RuntimeError("plan retained a route to an unsupported stop")
+                event.update(event="released", reason="stop_support_lost",
+                             old_status=row["status"], old_why=row["why"], old_stats=row["stats"],
+                             missing_cells=len(missing), first_missing=min(missing))
+                self.goal, self.target, self.target_locked = "auto", None, False
+                row = self._plan_once()  # same mission version, no second ingest or publication
+        self._supported_stop = None
+        if self.target_locked:
+            if event["event"] == "released":
+                event["event"] = "reselected"
+            elif old is None:
+                event["event"] = "locked"
+            if self.goal != old:
+                body = geometry((0., 0.), (*self.goal, 0), (0., 0.))[0]
+                supported = body <= m.layer.support
+            if supported:
+                self._supported_stop = m.version, self.goal
+        row["auto_selection"] = dict(event, new_goal=self.target)
+        row["planner_ms"] = round(1000*(perf_counter()-started), 2)
+        return row
+
+    def _plan_once(self):
         started = perf_counter()
         m, g = self.mission, self.graph
         conflict = self._goal_blocked()
@@ -653,6 +768,8 @@ class Engine:
             status.update(recovery_profile="measured",recovery_proof=self.recovery.proof)
         if g.local_checks is not None:
             status.update(update_profile=self.update_profile, update_checks=dict(g.local_checks.stats))
+        if g.port_index is not None:
+            status.update(update_profile=self.update_profile, update_checks=dict(g.port_index.stats))
         if self.mode == "navigation" and isinstance(self.goal, tuple):
             distance = dist(self.measured[:2], self.goal[:2])
             yaw_error = abs(angle(self.measured[2]-self.goal[2]))

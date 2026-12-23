@@ -60,7 +60,7 @@ def _spans(h, c):
 
 class Mission:
     """One task only. No sensors, control, clocks or truth are read by this class."""
-    def __init__(self, task, start, *, sim_prior=False, start_xy=None):
+    def __init__(self, task, start, *, sim_prior=False, start_xy=None, incremental_low=False):
         if not isinstance(task, str) or not task:
             raise ValueError("task id")
         self.task = task
@@ -77,7 +77,15 @@ class Mission:
             ys.append(j % storage.SIZE)
             xs.append(i % storage.SIZE)
         self.seen, self.direct, self.veto = set(), set(), set()
+        if type(incremental_low) is not bool:
+            raise ValueError("incremental_low must be a bool")
         self.scores, self.low = {}, {}
+        if incremental_low:
+            if sim_prior is not True or not self.prior:
+                raise ValueError("incremental_low requires a nonempty simulation prior")
+            from .low_refresh import Low
+            self.low = Low()
+            self._incremental_low = True
         self.hard = set()
         self.measured_seen = set()
         self.expired = set()
@@ -130,7 +138,10 @@ class Mission:
         for key in ("hard", "veto", "measured_seen", "seen", "direct"):
             setattr(self, key, storage.Cells(self.tiles, key))
         self.scores = storage.Values(self.tiles, "scored")
-        if self.prior:
+        if getattr(self, "_incremental_low", False):
+            from .low_refresh import merge
+            merge(self.low, x, y, s, scored)
+        elif self.prior:
             # Retain effective negative evidence separately from unmeasured prior cells.
             k, i, j = np.nonzero((s < .65) & scored[None, :, :])
             for key, value in zip(zip((x-i).tolist(), (y-j).tolist(), k.tolist()), s[k,i,j].tolist()):
@@ -152,6 +163,8 @@ class Layer:
     def __init__(self, mission):
         self.m, self.version, self.map = mission, mission.version, self
         self.rows = storage.runs(mission.tiles, "direct")
+        if getattr(mission, "_port_spans", False):
+            self.direct_rows = self.rows
         self.direct_runs = storage.intervals(self.rows)
         self.transposed_runs = storage.intervals(storage.runs(mission.tiles, "direct", True))
         if mission.prior:
@@ -216,6 +229,21 @@ class Layer:
     def risk(self, u, c):
         return self.check(u, c)[2]
 
+    def uses_prior(self, x, y, h, c):
+        """Classify one already accepted lattice action on this immutable layer."""
+        _, gates, cells = template(h, c)
+        direct = self.m.direct
+        if (type(direct) is storage.Cells and direct.tiles is self.m.tiles
+                and direct.field == "direct" and getattr(self, "direct_rows", None) is not None):
+            for j, a, b in _spans(h, c):
+                row = self.direct_rows.get(y+j, ())
+                pos = bisect_right(row, (x+a, float("inf"))) - 1
+                if pos < 0 or row[pos][1] < x+b:
+                    return 1
+        elif any((x+a, y+b) not in direct for a, b in cells):
+            return 1
+        return int(any((x+a, y+b) not in self.m.scores for a, b, _, _ in gates))
+
     def replay(self, u, word, *, audit=False):
         """Check every transition and final stop. Audit bypasses the memoized checks."""
         self.current()
@@ -228,9 +256,12 @@ class Layer:
                 return dict(ok=False, at=u, index=i, cmd=c, reason=reason, key=key)
             if self.m.prior and audit:
                 x, y, h = u[:3]
-                _, gates, cells = template(h, c)
-                prior += int(any((x+a, y+b) not in self.m.direct for a, b in cells)
-                             or any((x+a, y+b) not in self.m.scores for a, b, _, _ in gates))
+                if getattr(self.m, "_port_spans", False):
+                    prior += self.m.layer.uses_prior(x, y, h, c)
+                else:
+                    _, gates, cells = template(h, c)
+                    prior += int(any((x+a, y+b) not in self.m.direct for a, b in cells)
+                                 or any((x+a, y+b) not in self.m.scores for a, b, _, _ in gates))
             if c != "S":
                 ns += T.ns(u[2], c)
                 margin = min(margin, gap)

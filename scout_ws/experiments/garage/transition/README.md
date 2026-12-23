@@ -32,13 +32,13 @@ cmp "$D/plan.json" "$D/launch_check_03.json"
 从 scout_ws 干净前台终端，保留前台 PTY。启动前核调度授权、域 79 与 GPU 独占。子进程独立新会话，标准输入为 DEVNULL。外部中断最多向启动器发一次 SIGINT。首轮任何失败均保留，不清目录重试。只有 execute 会启动本地仿真和节点。
 
 ```bash
-env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$HOME" USER="$USER" LANG=C.UTF-8 bash experiments/garage/transition/local.sh execute
+env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/home/orin USER=orin LANG=C.UTF-8 bash experiments/garage/transition/local.sh execute
 ```
 
 先检查 window_01/released.json，独立确认进程、锁与设备调度。未有回执而进程已退出时可用同一干净环境将 execute 换为 close。清退仅表示本组进程已退。清退后才运行一次低优先级 CPU 审计。
 
 ```bash
-env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$HOME" USER="$USER" LANG=C.UTF-8 nice -n 19 bash experiments/garage/transition/local.sh audit
+env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/home/orin USER=orin LANG=C.UTF-8 nice -n 19 bash experiments/garage/transition/local.sh audit
 ```
 
 结果写 window_01/assessment.json。chain_complete 是严格交叉一致性，terminal 为末拍核查，geometry 和 padded_section 是几何结论。任何一项都不能代替其他项。首次运行、内部日志和 NVMe 原件不进 Git。

@@ -85,9 +85,27 @@ def check_navigation_profiles(context, *, navigation):
         raise ValueError("sensor requires the calibrated AEDE Helios ray table")
 
 
-def normalize_goal(context, *, navigation):
+def normalize_goal(context, *, navigation, exploration=False):
+    from scout_navigation.handoff import check_options
+    args = context.launch_configurations
+    if "incremental_low" in args:
+        if (not (navigation or exploration) or args.get("scene") not in ("indoor", "tunnel")
+                or args["incremental_low"] not in ("false", "true")):
+            raise ValueError("incremental_low is a strict AEDE simulation boolean")
+        if args["incremental_low"] == "true" and args.get("relay_profile", "off") != "off":
+            raise ValueError("incremental_low is unavailable with relay_profile")
+    if not exploration and "return_profile" in args:
+        raise ValueError("return_profile requires simulated exploration")
+    if exploration and args.get("prefix_profile", "progress") != "progress":
+        raise ValueError("exploration requires prefix_profile:=progress, sensor is for navigation")
+    check_options(args.get("return_after_s", "0"), args.get("relay_profile", "off"),
+                  return_profile=args.get("return_profile", "progress"), scene=args.get("scene", ""),
+                  exploration=exploration, policy=args["policy"], search=args["search_profile"],
+                  update=args["update_profile"], goal=args["goal"])
     from launch.actions import SetLaunchConfiguration
     check_navigation_profiles(context, navigation=navigation)
+    if LC("goal").perform(context) == "auto_reselect" and "recording" not in context.launch_configurations:
+        raise ValueError("auto_reselect is only available for bag replay")
     if LC("goal").perform(context) == "manual":
         return [SetLaunchConfiguration("goal", "")]
     return []
@@ -95,6 +113,7 @@ def normalize_goal(context, *, navigation):
 
 def common(mode, sim, default_goal, domain):
     prefix = sim and mode == "navigation"
+    exploration = sim and mode == "exploration"
     return [
         DeclareLaunchArgument("domain_id", default_value=domain,
                               description="Local DDS domain for all launched processes"),
@@ -103,8 +122,19 @@ def common(mode, sim, default_goal, domain):
         DeclareLaunchArgument("policy", default_value="pair"),
         DeclareLaunchArgument("search_profile", default_value="baseline", choices=["baseline", "repair"],
                               description="Opt in to bounded fine-grid repair of a failed coarse connection"),
-        DeclareLaunchArgument("update_profile", default_value="full", choices=["full", "incremental"],
-                              description="Reuse unchanged swept-body support checks between map versions"),
+        DeclareLaunchArgument("update_profile", default_value="full", choices=["full", "incremental", "ports"],
+                              description="Map maintenance: full, incremental swept support, or Boolean port reuse"),
+        *([DeclareLaunchArgument("incremental_low", default_value="false", choices=["false", "true"],
+                                 description="Reuse historical minimum score bounds in Indoor or Tunnel")]
+          if sim else []),
+        *([DeclareLaunchArgument("return_after_s", default_value="0",
+                                 description="Return to the first measured pose after this many simulation seconds (0 disables)"),
+           DeclareLaunchArgument("return_profile", default_value="progress", choices=["progress", "detour"],
+                                 description="Use a verified approach prefix only after the timed return starts"),
+           DeclareLaunchArgument("relay_profile", default_value="off",
+                                 choices=["off", "rolling", "truncate", "arrival"],
+                                 description="Optional exploration relay. Requires rate_path_ticks, baseline and full")]
+          if exploration else []),
         *([DeclareLaunchArgument("prefix_profile", default_value="progress",
                                  choices=["progress", "detour", "probe", "sensor"],
                                  description="Observation prefix for simulated goals. sensor needs explicit x,y,yaw"),
@@ -114,16 +144,22 @@ def common(mode, sim, default_goal, domain):
                                  description="Check evidence for the final action before searching for a fixed goal")]
           if prefix else []),
         DeclareLaunchArgument("goal", default_value=default_goal,
-                              description="x,y,yaw in map (m, m, rad), auto or manual for RViz"),
+                              description="x,y,yaw in map (m, m, rad), auto or manual for RViz. Replay also supports auto_reselect"),
         DeclareLaunchArgument("record", default_value="",
                               description="Optional new JSONL path for live ROS output metrics"),
         OpaqueFunction(function=local_domain, kwargs={"sim": sim}),
-        OpaqueFunction(function=normalize_goal, kwargs={"navigation": prefix}),
+        OpaqueFunction(function=normalize_goal, kwargs={"navigation": prefix, "exploration": exploration}),
         Node(package="scout_navigation", executable="planner", output="screen",
              parameters=[{
                  "use_sim_time": Param(LC("use_sim_time"), value_type=bool),
                  "search_profile": Param(LC("search_profile"), value_type=str),
                  "update_profile": Param(LC("update_profile"), value_type=str),
+                 **({"incremental_low": Param(LC("incremental_low"), value_type=bool),
+                     "aede_scene": Param(LC("scene"), value_type=str)} if sim else {}),
+                 **({"return_after_s": Param(LC("return_after_s"), value_type=str),
+                     "return_profile": Param(LC("return_profile"), value_type=str),
+                     "return_scene": Param(LC("scene"), value_type=str),
+                     "relay_profile": Param(LC("relay_profile"), value_type=str)} if exploration else {}),
                  **({"prefix_profile": Param(LC("prefix_profile"), value_type=str),
                      "recovery_profile": Param(LC("recovery_profile"), value_type=str),
                      "terminal_profile": Param(LC("terminal_profile"), value_type=str),

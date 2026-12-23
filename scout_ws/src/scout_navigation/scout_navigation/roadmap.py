@@ -20,7 +20,7 @@ def tile(x, y):
     return (x + SIDE//2)//SIDE, (y + SIDE//2)//SIDE
 
 
-def _sites(layer):
+def _sites(layer, ports=None):
     # A genuine stop requires at least the inscribed disk of the body.
     # Rank by capped cross clearance, then distance to tile centre.
     # The capped horizontal/vertical run score is computed in the same 16-cell
@@ -39,6 +39,10 @@ def _sites(layer):
                 u, v = i*SIZE+16, j*SIZE+16
                 x0, x1, y0, y1 = max(u, 0), min(u+SIZE, side), max(v, 0), min(v+SIZE, side)
                 apron[y0:y1, x0:x1] = neighbor["direct"][y0-v:y1-v, x0-u:x1-u]
+        if ports is not None:
+            ranked = ports.rank((tx, ty), apron, blocks)
+            if ranked is None:
+                continue
         arm = tile_data["direct"].copy()
         clear = np.zeros_like(arm, dtype=np.int8)
         for r in range(1, 17):
@@ -60,21 +64,27 @@ def _sites(layer):
         at = np.where(np.r_[True, diff], np.arange(len(order)), 0)
         keep = order[(np.arange(len(order)) - np.maximum.accumulate(at)) < 6]
         for k in keep.tolist():
-            blocks[int(i[k]), int(j[k])].append((int(neg[k]), int(d2[k]), int(x[k]), int(y[k])))
+            ij = int(i[k]), int(j[k])
+            row = int(neg[k]), int(d2[k]), int(x[k]), int(y[k])
+            blocks[ij].append(row)
+            if ports is not None:
+                ranked.append((ij, row))
     sites = {}
     for ij, rows in sorted(blocks.items()):
         for neg, _, x, y in sorted(rows)[:6]:
             # Keep heading ports, including diagonal-only passages.
-            heads = tuple(h for h in range(16)
-                          if layer.ok((x, y, h)) and
-                          any(layer.ok((x, y, h), c) for c in "FR+-"))
+            if ports is not None:
+                heads = ports.heads((x, y))
+            else:
+                heads = tuple(h for h in range(16) if layer.ok((x, y, h))
+                              and any(layer.ok((x, y, h), c) for c in "FR+-"))
             if heads:
                 sites[x, y] = ((x, y), heads, -neg)
                 break
     return sites
 
 
-def _passages(layer):
+def _passages(layer, ports=None):
     """Keep short openings that world tiling alone can miss, and their approaches."""
     # An aperture shorter than the circumscribed diameter can fit a straight
     # sweep without allowing a pivot. Use only observed, flanked free runs.
@@ -96,8 +106,11 @@ def _passages(layer):
                     xy = point(u, (a+b)//2)
                     if xy not in layer.m.direct:
                         continue
-                    heads = tuple(h for h in axial if layer.ok((*xy, h))
-                                  and any(layer.ok((*xy, h), c) for c in "FR"))
+                    if ports is not None:
+                        heads = ports.heads(xy, axial)
+                    else:
+                        heads = tuple(h for h in axial if layer.ok((*xy, h))
+                                      and any(layer.ok((*xy, h), c) for c in "FR"))
                     if heads:
                         yield xy, heads, (b-a)//2
 
@@ -111,9 +124,12 @@ class Roadmap:
     def __init__(self, mission, *, passages=True, update_profile="full"):
         self.m = mission
         self.passages = passages
-        if update_profile not in ("full", "incremental"):
-            raise ValueError("update_profile must be full or incremental")
-        self.local_checks = None
+        if update_profile not in ("full", "incremental", "ports"):
+            raise ValueError("update_profile must be full, incremental or ports")
+        self.local_checks = self.port_index = None
+        if update_profile == "ports":
+            from .ports import PortIndex
+            self.port_index = PortIndex()
         if update_profile == "incremental":
             from .updates import LocalChecks
             self.local_checks = LocalChecks()
@@ -128,10 +144,12 @@ class Roadmap:
             return
         self.layer = self.m.layer
         checks = self.local_checks.begin(self.layer) if self.local_checks else self.layer
-        self.sites = _sites(checks)
+        if self.port_index is not None:
+            self.port_index.begin(self.layer)
+        self.sites = _sites(checks, self.port_index)
         self.throats = set()
         if self.passages:
-            for xy, heads, clearance in _passages(checks):
+            for xy, heads, clearance in _passages(checks, self.port_index):
                 self.throats.add(xy)
                 other = self.sites.get(xy, (xy, (), 0))[1]
                 self.sites[xy] = (xy, tuple(sorted(set(other + heads))), clearance)
@@ -152,6 +170,9 @@ class Roadmap:
         self.edges = {}
         self.neighbors = {}
         self.solution = {}
+        if self.port_index is not None:
+            self.unvisited = self.port_index.unvisited(self.sites)
+            return
         self.unvisited = {xy for xy, _, _ in self.sites.values()
                           if all(hypot(xy[0]-x, xy[1]-y)*T.S >
                                  hypot(T.A, T.B)+T.S/2**.5+.100001

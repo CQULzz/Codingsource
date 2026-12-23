@@ -17,8 +17,7 @@
 以下命令从普通 Bash 终端执行。依赖本机 ROS 2 Humble、Orin CUDA、归档内的离线 Gazebo 11 和标定，以及主项目已经构建的五包。脚本自行加载 overlay，无需在其他域中启动任何节点。构建只写本目录 `.build/`，一次一个编译任务。每个运行目录名必须唯一，不会覆盖已有实验。
 
 ```bash
-# 从仓库根目录执行
-cd scout_ws
+cd /home/orin/Documents/ChatGPT/论文/scout_ws
 experiments/garage/build.sh
 export GARAGE_RUN_NAME="grade_$(date +%Y%m%d_%H%M%S)"
 experiments/garage/run.sh navigation slope goal:=0,3.6,1.5707963267948966 max_frames:=160
@@ -46,8 +45,7 @@ experiments/garage/run.sh navigation slope goal:=0,3.6,1.5707963267948966 max_fr
 主项目的 [Garage 入口](../../src/scout_bringup/scout_bringup/garage.py) 用 `IncludeLaunchDescription` 加载本目录的 [garage.launch.py](garage.launch.py)。首次使用前单独运行 `experiments/garage/build.sh`，并确认已安装带此入口的 `scout_bringup`。外层负责 RViz、状态叠加、域 79、本机回环与独立缓存。实验侧加载本地 Gazebo 依赖并创建私有会话，独占已编译插件、执行器、感知、导航和可选记录。两种入口共用 `.build/session.lock`，锁由启动进程持有到退出。无需另外启动规划器、仿真器或控制器。
 
 ```bash
-# 从仓库根目录执行
-cd scout_ws
+cd /home/orin/Documents/ChatGPT/论文/scout_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 ros2 launch scout_bringup garage.launch.py
@@ -73,8 +71,7 @@ ros2 launch scout_bringup garage.launch.py rviz:=false hold:=false
 [离线显示核验](../../evidence/garage/display.json)对已归档 91 帧里程计逐帧进行 ROS CDR 序列化与反序列化，核对了 1,183 个网格位姿和完整历史轨迹，复现 −0.282821 m 高差，第二个并发会话被拒绝。该检查只准备启动动作并选取本机临时端口，未执行任何节点或渲染。复查命令如下。
 
 ```bash
-# 从仓库根目录执行
-cd scout_ws
+cd /home/orin/Documents/ChatGPT/论文/scout_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1 OPENBLAS_NUM_THREADS=1 python3 -B experiments/garage/check_display.py evidence/garage/nav36_03
@@ -98,8 +95,7 @@ ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1 OPENBLAS_NUM_THREADS=1 python3 -B experime
 [拒绝格独立检查](../../evidence/garage/nav36_02/refusal_geometry.json)显示原生同层有连续支撑，该格只有首帧两束地面回波。第 17 至 18 帧融合高程保持 2.84446645 m，残差从 −19.995 mm 变为 −20.134 mm，越过 20 mm 硬障碍阈值。原始两束平均高度 2.86282086 m。可用下列命令从原始短包和局部 HT 复核。
 
 ```bash
-# 从仓库根目录执行
-cd scout_ws
+cd /home/orin/Documents/ChatGPT/论文/scout_ws
 OPENBLAS_NUM_THREADS=1 python3 -B experiments/garage/check_refusal.py evidence/garage/nav36_02
 ```
 
@@ -112,8 +108,8 @@ OPENBLAS_NUM_THREADS=1 python3 -B experiments/garage/check_refusal.py evidence/g
 [nav36_03 的控制与到达核验](../../evidence/garage/nav36_03/result.json)使用相同起点、朝向、3.6 m 目标和原门限。感知启动日志为 `empty_cell_initialization=first_valid_batch`。使用干净的 Bash 环境启动，原始执行命令如下。已有实验目录受保护，重跑时请换一个名称。
 
 ```bash
-# 从仓库根目录执行
-env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 GARAGE_RUN_NAME=nav36_03_repeat scout_ws/experiments/garage/run.sh navigation slope goal:=0,3.6,1.5707963267948966 max_frames:=160
+cd /home/orin/Documents/ChatGPT/论文
+env -i HOME=/home/orin USER=orin PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 GARAGE_RUN_NAME=nav36_03_repeat scout_ws/experiments/garage/run.sh navigation slope goal:=0,3.6,1.5707963267948966 max_frames:=160
 scout_ws/experiments/garage/verify.sh scout_ws/evidence/garage/nav36_03_repeat
 ```
 
@@ -149,8 +145,7 @@ scout_ws/experiments/garage/verify.sh scout_ws/evidence/garage/nav36_03_repeat
 预检的重现命令如下。与启动实验共用会话锁，需在域 79 空闲时执行。脚本只选择临时回环端口，不启动节点或 GPU。
 
 ```bash
-# 从仓库根目录执行
-cd scout_ws
+cd /home/orin/Documents/ChatGPT/论文/scout_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 export ROS_DOMAIN_ID=79 ROS_LOCALHOST_ONLY=1 OPENBLAS_NUM_THREADS=1
@@ -201,15 +196,14 @@ python3 -B experiments/garage/audit_direction.py "$D" "$U" --steps
 下列命令从 `scout_ws` 执行。第一条仅复查源码和预检资料。后两条是域 79 的独立闭环命令，仅在已协调的 GPU 时段串行使用。首次执行后重跑必须更换 `GARAGE_RUN_NAME`。若需同版普通前缀对照，使用同一私有启动脚本、更换为独立记录名并显式传 `prefix_profile:=progress`。请保持位置参数为 `navigation slope`。位置参数 `probe` 单独运行运动学探针，不启动规划器。
 
 ```bash
-# 从仓库根目录执行
-cd scout_ws
+cd /home/orin/Documents/ChatGPT/论文/scout_ws
 P=evidence/garage/probe_protocol_01
 python3 -B experiments/garage/check_protocol.py "$P" --pinned
-env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
+env -i HOME=/home/orin USER=orin PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
   GARAGE_RUN_NAME=grade10_down_probe_01 /bin/bash "$P/pinned/run.sh" navigation slope \
   spawn_xyz:=40,39,3.17 spawn_yaw:=1.5707963267948966 goal:=0,10,1.5707963267948966 \
   direction_audit:=true max_frames:=320 prefix_profile:=probe
-env -i HOME="$HOME" USER="$USER" PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
+env -i HOME=/home/orin USER=orin PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
   GARAGE_RUN_NAME=grade10_up_probe_01 /bin/bash "$P/pinned/run.sh" navigation slope \
   spawn_xyz:=40,49,2.3835852653 spawn_yaw:=-1.5707963267948966 goal:=0,-10,-1.5707963267948966 \
   direction_audit:=true max_frames:=320 prefix_profile:=probe

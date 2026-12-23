@@ -173,3 +173,82 @@ def test_fixed_goal_parameters_only_reach_planner(context, scene, prefix, recove
     assert params["default_goal"] == options["goal"]
     for child in sim_source(context):
         assert not {"recovery_profile", "terminal_profile"} & {k for k, v in child.launch_arguments}
+
+
+@pytest.mark.parametrize("profile", ["off", "rolling", "truncate", "arrival"])
+@pytest.mark.parametrize("scene", ["indoor", "tunnel"])
+def test_handoff_only_reaches_exploration_planner(context, profile, scene):
+    from launch.utilities import perform_substitutions
+    from scout_bringup.launch_system import sim_source
+    import yaml
+    desc = simulation("exploration")
+    before_nodes(context, desc, scene=scene, policy="rate_path_ticks", relay_profile=profile, return_after_s="7.25")
+    planner, = [job for job in desc.entities if isinstance(job, Node) and job.node_package == "scout_navigation"]
+    planner._perform_substitutions(context)
+    filename, = [perform_substitutions(context, arg) for arg in planner.cmd
+                 if any("launch_params_" in str(getattr(v, "text", "")) for v in arg)]
+    params = next(iter(yaml.safe_load(Path(filename).read_bytes()).values()))["ros__parameters"]
+    assert (params["relay_profile"], params["return_after_s"]) == (profile, "7.25")
+    assert params["sim_prior"] and params["mode"] == "exploration"
+    for child in sim_source(context):
+        assert not {"relay_profile", "return_after_s"} & {k for k, v in child.launch_arguments}
+
+
+@pytest.mark.parametrize("mode", ["navigation", "garage", "replay"])
+@pytest.mark.parametrize("options", [dict(return_after_s=".5"), dict(relay_profile="arrival")])
+def test_reject_handoff_outside_exploration(context, mode, options):
+    with pytest.raises(ValueError, match="return_after_s|relay_profile"):
+        if mode == "garage":
+            context.launch_configurations.update(options)
+            prepare(context)
+        else:
+            before_nodes(context, replay() if mode == "replay" else simulation(mode), **options)
+
+
+@pytest.mark.parametrize("options", [
+    dict(return_after_s="-1"), dict(return_after_s="inf"), dict(return_after_s="bad"),
+    dict(return_after_s="5", goal="auto"), dict(relay_profile="rolling"),
+    dict(relay_profile="arrival", policy="rate_path_ticks", update_profile="incremental"),
+    dict(relay_profile="truncate", policy="rate_path_ticks", search_profile="repair"),
+])
+def test_reject_unverified_handoff_configuration(context, options):
+    with pytest.raises(ValueError, match="return_after_s|relay_profile"):
+        before_nodes(context, simulation("exploration"), **options)
+
+
+@pytest.mark.parametrize("scene", ["indoor", "tunnel"])
+@pytest.mark.parametrize("profile", [None, "detour"])
+def test_timed_return_profile_only_reaches_exploration_planner(context, scene, profile):
+    from launch.utilities import perform_substitutions
+    from scout_bringup.launch_system import sim_source
+    import yaml
+    desc = simulation("exploration")
+    options = {"return_profile": profile} if profile else {}
+    before_nodes(context, desc, scene=scene, policy="pair_path_ticks", return_after_s="30", **options)
+    planner, = [job for job in desc.entities if isinstance(job, Node) and job.node_package == "scout_navigation"]
+    planner._perform_substitutions(context)
+    filename, = [perform_substitutions(context, arg) for arg in planner.cmd
+                 if any("launch_params_" in str(getattr(v, "text", "")) for v in arg)]
+    params = next(iter(yaml.safe_load(Path(filename).read_bytes()).values()))["ros__parameters"]
+    assert params["return_profile"] == (profile or "progress")
+    assert params["return_scene"] == scene and params["return_after_s"] == "30"
+    assert "prefix_profile" not in params and params["relay_profile"] == "off"
+    for child in sim_source(context):
+        assert not {"return_scene", "return_profile", "return_after_s"} & {k for k, v in child.launch_arguments}
+
+
+@pytest.mark.parametrize("mode", ["replay", "navigation", "garage", "exploration"])
+def test_return_detour_rejected_outside_timed_exploration(context, mode):
+    with pytest.raises(ValueError, match="return_profile"):
+        if mode == "garage":
+            context.launch_configurations["return_profile"] = "detour"
+            prepare(context)
+        else:
+            before_nodes(context, replay() if mode == "replay" else simulation(mode), return_profile="detour")
+
+
+@pytest.mark.parametrize("options", [dict(return_profile="probe"), dict(return_profile="sensor"),
+                                    dict(prefix_profile="detour"), dict(return_profile="detour", goal="0,0,0")])
+def test_no_hidden_exploration_prefix(context, options):
+    with pytest.raises((RuntimeError, ValueError), match="return_profile|prefix_profile|return_after_s"):
+        before_nodes(context, simulation("exploration"), return_after_s="30", **options)

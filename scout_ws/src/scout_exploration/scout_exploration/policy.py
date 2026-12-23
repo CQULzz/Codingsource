@@ -13,6 +13,7 @@ from uuid import uuid4
 from scout_navigation import lattice as T
 from scout_navigation.connect import lower
 from scout_navigation.explore import frontier
+from .path_value import views as _station_views
 
 
 MIN_STEP_M = .32
@@ -134,7 +135,7 @@ def _diagnose(m, leg):
 def _menu(m, graph, history, shortlist, heading_options, out, *, bootstrap=False):
     history.cooldown = {p: v for p, v in history.cooldown.items() if m.version < v}
     history.retry = {p: v for p, v in history.retry.items() if m.version < v}
-    sites, gains = [], {}
+    sites, gains, eligible = [], {}, []
     pool = graph.bootstrap_sites() if bootstrap else graph.sites
     in_place = frontier(m, m.root[:2]) if bootstrap else frozenset()
     for xy, heads, _ in pool.values():
@@ -147,8 +148,12 @@ def _menu(m, graph, history, shortlist, heading_options, out, *, bootstrap=False
         if any(hypot(xy[0]-x, xy[1]-y)*T.S <= MIN_STEP_M for x, y in history.cooldown):
             out["cooling_sites"] += 1
             continue
-        # The same 360-degree gain set serves every heading and terminal gear.
-        gain = frontier(m, xy) - in_place
+        eligible.append((xy, heads, dx, dy, distance))
+    # Same version and default 60-cell / 96-ray supercover as frontier().
+    # Keep station order, raw views and bootstrap subtraction distinct.
+    visible = _station_views(m, [row[0] for row in eligible]) if eligible else {}
+    for xy, heads, dx, dy, distance in eligible:
+        gain = visible[xy] - in_place
         if not gain:
             continue
         gains[xy] = gain

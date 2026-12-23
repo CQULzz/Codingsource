@@ -59,6 +59,19 @@ def garage_view(grade="none"):
     data = yaml.safe_load(Path(share("scout_bringup", "rviz", "scout.rviz")).read_text())
     visual = data["Visualization Manager"]
     displays = visual["Displays"]
+    # Garage has its own 3-D vehicle publisher and uses a fixed pose goal.
+    # The measured XY body and cancellable markers are for the other scenes.
+    for i, layer in enumerate(displays):
+        topic = layer.get("Topic", {}).get("Value")
+        if topic == "/scout/current_goal":
+            layer["Class"] = "rviz_default_plugins/Pose"
+            layer["Topic"]["Value"] = "/scout/goal"
+            layer.update({"Shaft Length": .45, "Shaft Radius": .05, "Head Length": .19,
+                          "Head Radius": .12, "Color": "255; 223; 76", "Shape": "Arrow"})
+        elif topic == "/scout/measured_vehicle":
+            displays[i] = {"Class": "rviz_default_plugins/Axes", "Name": "Scout",
+                           "Length": .7, "Radius": .035, "Reference Frame": "base_footprint",
+                           "Enabled": True, "Value": True}
     def walk(items):
         for item in items:
             yield item
@@ -107,6 +120,10 @@ def garage_view(grade="none"):
 
 
 def prepare(context):
+    if "incremental_low" in context.launch_configurations:
+        raise ValueError("incremental_low is unavailable in Garage")
+    if any(key in context.launch_configurations for key in ("return_after_s", "relay_profile", "return_profile")):
+        raise ValueError("return_after_s, relay_profile and return_profile are unavailable in Garage")
     if any(context.launch_configurations.get(key, "none") != "none"
            for key in ("recovery_profile", "terminal_profile")):
         raise ValueError("recovery_profile and terminal_profile are unavailable in Garage")

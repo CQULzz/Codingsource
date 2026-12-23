@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Scout · 导航与探索记录</title>
+<style>
+:root{color-scheme:light;--ink:#102e40;--muted:#4c6674;--faint:#6c7f87;--rule:#cbdadf;--green:#006956;--mist:#e5f2ed;--paper:#fcfdfc;--bg:#f2f6f5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.68 "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+a:focus-visible,summary:focus-visible{outline:3px solid #ca7d21;outline-offset:5px}
+a:hover{color:var(--green)}svg{display:block}
+.wrap{width:min(1430px,92%);margin:auto}
+header{background:var(--paper);border-bottom:1px solid var(--rule)}
+.mast,.brand,.offline,.figure-top,figcaption,.actions,.other-title,.jump,.headgroup,.foot{display:flex;align-items:center}
+.mast,.figure-top,figcaption,.other-title,.foot{justify-content:space-between}
+.mast{height:76px}.brand{gap:12px;font-size:18px;font-weight:600;letter-spacing:.035em}
+.brand b{font:750 23px/1.15 system-ui,sans-serif;letter-spacing:.1em}
+.mark{width:36px;height:36px}
+.brand span{padding-left:18px;margin-left:5px;border-left:1px solid var(--rule)}
+.offline{gap:9px;color:var(--green);font-size:14px;font-weight:550}
+.offline i{height:8px;width:8px;background:#168a6b;border-radius:50%}
+.offline #launch{margin-left:10px;border:1px solid #91afa9;background:#fff;border-radius:6px;padding:6px 13px;font-size:14px;white-space:nowrap}
+.offline #launch:hover{background:var(--mist)}
+@media(max-width:560px){.offline #launch{margin:0;padding:5px 8px;font-size:12px}.offline i,.offline .mode,.brand span{display:none}}
+#topics{display:flex;align-items:stretch;gap:clamp(15px,3vw,55px)}
+#topics a{position:relative;display:flex;align-items:center;gap:10px;padding:12px 0 16px;border-bottom:3px solid transparent;color:var(--muted);white-space:nowrap;font-size:16px;font-weight:550}
+#topics b{font:500 12px/1.1 ui-monospace,monospace;color:#6a8287}
+#topics [aria-current],#topics a:hover{color:var(--green);border-color:var(--green)}
+#topics [aria-current] b{color:inherit}
+#stage{padding-top:clamp(24px,3.35vw,54px)}
+.feature{display:grid;grid-template-columns:minmax(0,37fr) minmax(0,63fr);gap:clamp(30px,4.2vw,72px);align-items:center}
+.copy,figure,.links,.texts{min-width:0}
+.headgroup{gap:13px;margin:0 0 20px;font-size:14px;font-weight:550;color:var(--muted)}
+#kind{display:inline-block;color:var(--green);background:#dcefe7;border-radius:4px;padding:3px 11px}
+h1,h2,figure,p,dl,dd{margin:0}
+h1{font-size:clamp(30px,2.85vw,45px);letter-spacing:-.035em;line-height:1.34;font-weight:720;text-wrap:balance}
+#summary{font-size:clamp(15px,1.16vw,18px);color:#405a69;margin:18px 0 23px;line-height:1.82;max-width:32em}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:0 0 28px;padding-top:17px;border-top:1px solid var(--rule)}
+dt{font-size:14px;color:var(--muted);margin-bottom:4px}
+dd{font:650 clamp(26px,2.4vw,36px)/1.23 system-ui,sans-serif;letter-spacing:-.025em}
+dd small{font:500 .52em/1.2 "Noto Sans CJK SC",sans-serif;letter-spacing:0;color:#385667;margin-left:6px}
+.actions{gap:12px;flex-wrap:wrap}
+.btn{min-height:48px;padding:11px 19px;border-radius:7px;border:1px solid #9db3bb;background:var(--paper);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:12px;font-size:15px;line-height:1.55}
+.btn:hover{border-color:var(--green);background:#eef8f4}
+#open{background:var(--green);color:white;border-color:var(--green)}
+#open:hover{background:#004d40}
+.btn svg{width:18px;height:18px;flex:none}
+figure{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:0 18px 13px}
+.figure-top{min-height:53px;gap:10px;font-size:15px;color:var(--ink);font-weight:650}
+#scale{font-size:13px;color:var(--muted);font-weight:400}
+.preview{display:block;position:relative;margin:auto;width:100%;overflow:hidden;cursor:zoom-in;aspect-ratio:1335/774;background:var(--paper)}
+.preview img{position:absolute;display:block;max-width:none;width:161.8%;height:auto;left:-4.49%;top:-44.7%;user-select:none}
+figcaption{margin-top:10px;padding:10px 2px 0;border-top:1px solid #e3eceb;gap:20px;font-size:13px;color:var(--muted);line-height:1.65}
+#legend{flex:1}#full{color:var(--green);font-weight:600;white-space:nowrap}
+.related{margin-top:clamp(30px,3.1vw,56px);border-top:1px solid #b8cdd2;padding:23px 0 0}
+.other-title{gap:15px;margin-bottom:17px}h2{font-size:19px;line-height:1.4;font-weight:650}
+#hint{font-size:14px;color:var(--muted);max-width:75%}
+#more,.six-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+#six[hidden]{display:none}
+#six .other-title p{font-size:14px;color:var(--muted)}
+#six .timing{margin:18px 0 0;padding:10px 15px;border-left:3px solid var(--green);background:var(--mist);color:#284d4c;font-size:14px}
+#six .timing strong{font-weight:650}
+#six:not([hidden])+.related{margin-top:26px}
+@media(max-width:890px){.six-links{grid-template-columns:1fr}#six .other-title p{margin-top:7px;font-size:13px}#six .timing{padding:10px 12px;font-size:13px}}
+.jump{gap:15px;padding:4px 24px;border-left:1px solid var(--rule);justify-content:space-between}
+.jump:first-child{border:0;padding-left:0}.jump:last-child{padding-right:0}
+.jump svg{width:18px;height:18px;flex:none;color:var(--green)}
+.jump b,.jump small{display:block}
+.jump b{font-size:16px;font-weight:620;line-height:1.5}
+.jump small{font-size:13px;color:var(--muted);margin-top:6px}
+.jump:hover b{color:var(--green);text-decoration:underline;text-underline-offset:4px}
+.foot{gap:16px;margin-top:32px;padding:18px 0 26px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted)}
+.foot span:last-child{white-space:nowrap}
+@media(min-width:891px){#more{row-gap:21px}.jump:nth-child(3n+1){border-left:0;padding-left:0}.jump:nth-child(3n){padding-right:0}}
+@media(max-width:1150px){.wrap{width:94%}.mast{height:65px}#topics{justify-content:space-between;gap:12px}#topics a{font-size:15px;gap:7px}.feature{grid-template-columns:minmax(0,39fr) minmax(0,61fr);gap:24px}.btn{padding:10px 13px;font-size:14px}.headgroup{margin-bottom:12px}#summary{margin:12px 0 17px}dl{margin-bottom:21px}.jump{padding-inline:18px}.figure-top{min-height:46px}figure{padding-inline:12px}}
+@media(max-width:890px){.wrap{width:min(92%,710px)}.feature{grid-template-columns:1fr;gap:22px}.copy{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}.copy>*{grid-column:1/-1}.copy #summary{max-width:none}#topics{display:grid;grid-template-columns:repeat(3,1fr);gap:0 13px}#topics a{padding:7px 0;border-bottom-width:2px}#topics b{font-size:11px}#more{grid-template-columns:1fr}.jump,.jump:first-child,.jump:last-child{padding:14px 0;border:0;border-bottom:1px solid var(--rule)}.other-title,.foot{display:block}.other-title{margin-bottom:0}#hint{margin-top:7px;max-width:100%}.foot{border:0;margin-top:4px}.foot span{display:block}.headgroup{margin:0 0 10px}h1{font-size:32px}dl{max-width:440px}#stage{padding-top:23px}}
+@media(max-width:560px){.mast{height:58px}.mark{height:27px;width:27px}.brand{gap:8px}.brand b{font-size:18px}.brand span{padding-left:11px;margin-left:2px;font-size:14px;letter-spacing:0}.offline{font-size:12px;gap:6px}.offline i{width:6px;height:6px}#topics a{font-size:14px;gap:6px}#topics{gap:0 7px}h1{font-size:28px}.headgroup{font-size:13px}#summary{font-size:15px;line-height:1.7}dl{padding-top:12px;margin-bottom:17px;gap:10px}dt{font-size:13px}dd{font-size:26px}.btn{min-height:45px}.actions{gap:9px}.figure-top{font-size:14px;gap:6px;flex-wrap:wrap;padding:9px 0;min-height:0}#scale{font-size:12px}figure{padding:0 9px 11px}figcaption{font-size:12px;gap:10px;align-items:flex-start}#hint{font-size:13px}.related{margin-top:23px;padding-top:18px}}
+@media(max-width:370px){#topics b{display:none}.offline{font-size:0}.brand span{font-size:13px}.btn{gap:6px;font-size:13px;padding:9px}.actions{gap:7px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="mast"><div class="brand">
+<svg class="mark" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="#006956"/><path d="M8 24h7l8-12h5" stroke="white" stroke-width="2.4" fill="none" stroke-linejoin="round"/><circle cx="9" cy="24" r="3.2" fill="#a7e3cc"/><circle cx="27" cy="12" r="3.1" stroke="white" stroke-width="1.9" fill="#006956"/></svg>
+<b>SCOUT</b><span>导航与探索记录</span></div><div class="offline"><i></i><span class="mode">离线归档 · 仅查看</span><a id="launch" href="launch_guide.html#paths">ROS 2 启动说明 ↗</a></div></div>
+<nav id="topics" aria-label="专题">
+<a href="#paths" aria-current="page"><b>01</b>已测未驶</a>
+<a href="#replay"><b>02</b>实录换点</a>
+<a href="#explore"><b>03</b>自主探索</a>
+<a href="#return"><b>04</b>自动返航</a>
+<a href="#slope"><b>05</b>坡面行驶</a>
+<a href="#failure"><b>06</b>失败复盘</a>
+</nav></div></header>
+<main class="wrap" id="stage">
+<section class="feature" aria-labelledby="headline">
+<div class="copy">
+<div class="headgroup"><span id="kind">归档 · 闭环仿真</span><span id="source">Tunnel · 237 帧</span></div>
+<h1 id="headline" aria-live="polite">车驶进了测过的区域</h1>
+<p id="summary">v131 首次规划出直达目标的完整路径。三个中间站当时都有实测支撑，车身还没有驶过。v234 到达后，连续三拍静止。</p>
+<dl id="numbers"></dl>
+<div class="actions">
+<a class="btn" id="open" href="tunnel_main_viewer.html"><span>打开逐帧回放</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+<a class="btn" id="figure" href="tunnel_main_01.png">查看完整图</a>
+</div>
+</div>
+<figure>
+<div class="figure-top"><span id="chart">隧道中的实际轨迹</span><span id="scale">世界坐标 · m</span></div>
+<a class="preview" href="tunnel_main_01.png" aria-label="查看完整原图"><img alt="隧道实走轨迹" decoding="async"></a>
+<noscript><style>.preview{display:none}</style><a href="tunnel_main_01.png"><img src="tunnel_main_01.png" alt="隧道实走轨迹" style="width:100%"></a></noscript>
+<figcaption><span id="legend">蓝箭头为实际位移，橙箭头为车头朝向。</span><a id="full" href="tunnel_main_01.png">放大原图 ↗</a></figcaption>
+</figure>
+</section>
+<section class="related" id="six" aria-labelledby="six-heading" hidden>
+<div class="other-title"><h2 id="six-heading">Tunnel193 · 六种导航方法</h2><p>另批闭环仿真，同起点、同目标，每种方法各运行一次。</p></div>
+<div class="six-links">
+<a class="jump" href="tunnel193_six/six.png"><span class="texts"><b>六组实走与用时 ↗</b><small>二维路径简化后，原地转动从 231 拍减至 41 拍。</small></span></a>
+<a class="jump" href="tunnel193_six/six_detail.png"><span class="texts"><b>转向差距出在哪里 ↗</b><small>倒行均为 195 拍。最后一段少了 182 拍转动。</small></span></a>
+<a class="jump" href="tunnel193_six/guide.html"><span class="texts"><b>复算说明与额外开销 ↗</b><small>简化多查 5,934 对点，后处理读格增至 75,540 次。</small></span></a>
+</div>
+<p class="timing"><strong>二维简化前后</strong>　仿真用时 42.8 → 23.8 秒，每拍 0.1 秒。宿主墙钟 324.35 → 131.64 秒，包含启动和等待。近景图没有单独的分段墙钟。</p>
+</section>
+<section class="related"><div class="other-title"><h2>继续查看</h2><p id="hint"></p></div><div id="more"></div></section>
+<footer class="foot"><span>仿真轨迹取自实体回读。固定回放沿录制位姿，离线复算不下发控制。</span><span>在浏览器中后退可返回本页</span></footer>
+<noscript>其余专题需要本地 JavaScript。可直接打开上方隧道记录和原图。</noscript>
+</main>
+<script>
+'use strict';
+// Coordinates are native PNG pixels. Cropping is CSS-only. Keep the original PNG accessible.
+const topics={
+paths:{
+kind:'闭环仿真',source:'Tunnel · 237 帧',title:'穿过已测未驶区域',
+text:'v131 首次规划出直达目标的完整路径。三个中间站当时已有实测支撑，车身还没有驶过。v234 到达后，连续三拍静止。',
+metrics:[['实走距离','9.113','m'],['其中倒行','8.993','m']],
+open:['打开逐帧回放','tunnel_main_viewer.html'],figure:'tunnel_main_01.png',crop:[66,346,1325,771],
+chart:'隧道中的实际轨迹',scale:'世界坐标 · m',legend:'蓝箭头为实际位移，橙箭头为车头朝向。圆圈是起点 3 m 先验边界。',
+hint:'在回放中跳到 v131，打开“计划扫体”和“方向读格”。',
+more:[['已测未驶的三个中间站','室内两段原计划与实走核对','indoor391_hubs.png'],['四种规划器的实走代价','隧道同一目标 · 闭环仿真','tunnel193_four.png'],['工作量与实际行迹','Indoor 两个已验收方案 · 同一目标','indoor276_stdin01.png']]},
+replay:{
+kind:'固定回放',source:'十月实录 · 358 帧',title:'原目标失去支撑后',
+text:'v23 原站少了一个支撑格。离线重选当帧给出另一条路线，v24 旧路线又有两格被否决。两种方案共用实录位姿，都没有执行控制。',
+metrics:[['触发重选','27','次'],['当帧另获路径','21','次']],
+open:['对照两种方案','oct86_viewer.html'],figure:'oct86_reselect.png',crop:[741,358,1339,714],
+chart:'v23 换站与 v24 复核',scale:'同一世界窗口 · m',legend:'两帧均取原记录。红圈标出质量否决格，黑箭头表示实录车头。',
+hint:'v19–24 的八方向分数已内置。其余帧从同目录的本地分块按需读取。',
+more:[['原锁定目标的撤销','原始位姿、路径与头戳','oct86_replay.png'],['第二份实录的唯一路径','v198 获批，v199 撤销 · 无执行','real667_compare.png'],['四个转动读格跨过阈值','第三份实录 · 固定原路线离线复算','third_rotation.png']]},
+explore:{
+kind:'闭环仿真',source:'Indoor · 39 秒',title:'探索途中如何换站',
+text:'五次选点中，前四站已到达。v314 选出新目标，记录在到达前结束。沿时间轴可以核对候选、实际计划和累计实测面积。',
+metrics:[['实走距离','15.488','m'],['末帧实测面积','114.31','m²']],
+open:['回放 391 帧','indoor391_viewer.html'],figure:'indoor391_hubs.png',crop:[1090,358,1028,703],
+chart:'v196 的计划与中间站',scale:'世界坐标 · m',legend:'圆点为尚未驶过的中间站，菱形为目标。图中展示派发时的计划。',
+hint:'面积只计实际测到的格子。预测收益和未选后继不计入实测。',
+more:[['选点与求解器交叉对照','另批四组 · 实走、倒行与面积积分','cross391_prep/cross391.png'],['同目标为何走出不同路线','首次实控、候选与整轮代价','cross391_prep/cross391_mechanism.png'],['39 秒四组对照','TARE 选点与 Scout 共同跟踪等组合','indoor391_v31b_four.png'],['v196 两个终点朝向','固定原候选复查，实际只走一条','indoor391_v196.png'],['最近前沿与双段选点','独立批次 · 轨迹与实测面积','frontier_compare.png']]},
+return:{
+kind:'闭环仿真',source:'Indoor · 探索 30 秒后返航',title:'同一个转角，三种返程',
+text:'v380 原版停下，原地重观版右转 11 拍后接上新路，又走了 1.66 m，随后再次停下。绕行版经过两个临时目标，v744 回到初姿。',
+metrics:[['重观版末距家','8.36','m'],['绕行版返航实走','10.903','m']],
+open:['对照三轮 RViz','pivot391_prep/pivot_rviz.html'],figure:'pivot391_prep/pivot_three.png',crop:[25,178,2218,795],
+chart:'同一位置开始分叉',scale:'等比例轨迹 · m',legend:'蓝色为共同段，橙色为重观后实走，绿色为绕行实走。虚线是 v391 当时的计划。',
+hint:'重观版接上新路时，原先两格仍缺支撑。三种方式各运行一次。',
+more:[['原版与绕行版 RViz','两轮 11 张原始截图','return380_prep/detour_rviz.html'],['经实测未驶枢纽回家','原版和绕行版 · 同尺度轨迹','return380_prep/detour.png'],['从补格到重接','按原始 HT 和回读核对 30 拍预报','return380_prep/detour_detail.png'],['原版 30 秒返航','室内停车与隧道到达 · 十张 RViz 原图','return30_pair_rviz.html'],['20 秒返航对照','两场均返回初姿并停稳 · 原图与回执','return20_pair_rviz.html'],['原版室内为何停下','v334 改动作，v380 起连续拒绝','indoor30_return.png'],['原版 30 秒两场轨迹','等比例地图 · 去程扫体与实际返程','return30_pair.png'],['20 秒返航轨迹','等比例地图 · 实走与先验','return20_pair.png']]},
+slope:{
+kind:'闭环仿真',source:'Garage · 同坡双向',title:'同一坡面，双向到达',
+text:'修复接入后，上下坡都在 v251 到达 10 m 目标。下坡原先停在 6.72 m 反复微转。上坡虽有局部路径变化，实际控制和行迹保持一致。',
+metrics:[['单向水平距离','10.00','m'],['车心高差','0.786','m']],
+open:['查看同帧地图','grade10_repaired_maps.png'],figure:'grade10_repaired.png',crop:[64,1094,1439,512],
+chart:'上下坡实姿高程剖面',scale:'纵轴放大 · m',legend:'两个方向的车心轨迹重合。两端分别为各自出发时的先验区。',
+hint:'高程来自仿真实体回读。修复前记录和转向轮的计时异常单独保留。',
+more:[['修复前的四组结果','原版停步与继续接入','grade10_four.png'],['为何有路径却不平移','下坡 6.72 m 处的指令与回读','grade10_pivot.png'],['非直行目标与姿态','坡面转向 · 保留计时验收失败','garage_turn.png']]},
+failure:{
+kind:'闭环仿真',source:'Tunnel · 120 秒',title:'多走了，实测没有增加',
+text:'第七站之后，三种中继策略都多倒行了 0.68 m。v506 后持续静止，均未到达切点。四组实测面积曲线相同，无法比较切点之后的效果。',
+metrics:[['中继额外平移','0.68','m'],['新增实测','0','格']],
+open:['查看停滞复盘','rolling_viewer.html'],figure:'relay120_four.png',crop:[54,268,1061,634],
+chart:'四组共用的轨迹与分叉',scale:'世界坐标 · m',legend:'蓝线为共同实走段，橙线为三组相同的追加运动。绿色点标记末次实增。',
+hint:'停滞查看器只展示 rolling 单臂。其余三组的结果见完整对照图。',
+more:[['尾段三组独立对照','另一批次 · 多倒行 0.40 m，实测未增','tail_three_prep/tail_three.png'],['狭口退离后仍未穿越','缺两个 HT 原包，按实有凭证核对','door_recovery.png'],['盲测中的几何干涉','候选动作的离线复核 · 非实走','blind_direction.png'],['截尾试验的原始边界','580 帧旧档 · 不计 120 秒成绩','tunnel120_prefix.png']]}
+};
+// Add new runs only after release and independent acceptance. Do not predeclare outcomes.
+const $=id=>document.getElementById(id);
+const nav=Array.from(document.querySelectorAll('#topics a'));
+const preview=document.querySelector('.preview'),img=preview.querySelector('img');
+function draw(){
+ const key=Object.hasOwn(topics,location.hash.slice(1))?location.hash.slice(1):'paths';
+ const d=topics[key];
+ $('six').hidden=key!=='paths';
+ $('launch').href='launch_guide.html#'+key;
+ nav.forEach(a=>{if(a.hash==='#'+key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ for(const [id,t] of Object.entries({kind:'归档 · '+d.kind,source:d.source,headline:d.title,summary:d.text,chart:d.chart,scale:d.scale,legend:d.legend,hint:d.hint}))$(id).textContent=t;
+ document.title=d.title+' · Scout 离线记录';
+ $('open').href=d.open[1];$('open').querySelector('span').textContent=d.open[0];
+ for(const a of [$('figure'),$('full'),preview])a.href=d.figure;
+ $('numbers').replaceChildren(...d.metrics.map(([name,n,u])=>{
+  const group=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd'),unit=document.createElement('small');
+  dt.textContent=name;unit.textContent=u;dd.textContent=n;dd.append(unit);group.append(dt,dd);return group;
+ }));
+ $('more').replaceChildren(...d.more.map(([title,desc,file])=>{
+  const a=document.createElement('a'),g=document.createElement('span'),b=document.createElement('b'),s=document.createElement('small');
+  a.className='jump';a.href=file;g.className='texts';b.textContent=title;s.textContent=desc;g.append(b,s);a.append(g,$('open').querySelector('svg').cloneNode(true));return a;
+ }));
+ const [x,y,w,h]=d.crop;
+ preview.style.aspectRatio=w+'/'+h;
+ img.alt=d.chart+'。'+d.legend;img.style.left=(-x/w*100)+'%';img.style.top=(-y/h*100)+'%';
+ img.style.visibility='hidden';
+ const paint=()=>{if(img.getAttribute('src')!==d.figure||!img.naturalWidth)return;img.style.width=(img.naturalWidth/w*100)+'%';img.style.visibility='visible'};
+ img.onload=paint;
+ img.onerror=()=>{$('legend').textContent='本地图像缺失，请核对 '+d.figure+'。其余链接仍可使用。'};
+ if(img.getAttribute('src')!==d.figure)img.src=d.figure;
+ if(img.complete)paint();
+}
+window.addEventListener('hashchange',draw);draw();
+</script>
+</body>
+</html>

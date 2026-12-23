@@ -45,6 +45,16 @@ def exploration_lines(row):
         elif failed:
             line += f"   ·   首段未核准 {len(failed)}"
     lines = [line]
+    relay = row.get("relay")
+    if row.get("goal_type") == "relay" and relay:
+        active = relay["ticks"]
+        pending = relay["left_ticks"]
+        new = row.get("relay_measured_since_dispatch")
+        lines.append(f"中继首段 {active} 拍  ·  余段 {pending} 拍未发")
+        lines.append(f"预测新增  本段 {relay['local_gain']} 格  ·  全程 {relay['whole_gain']} 格")
+        if new is not None:
+            lines.append(f"本段以来实测新增  {new} 格")
+        return lines
     if not choice:
         return lines
     follow = row.get("successor")
@@ -74,7 +84,7 @@ class MeasuredHistory:
         self.samples = deque(maxlen=601)
 
     def update(self, row):
-        if "goal_type" not in row:
+        if "goal_type" not in row and not (row.get("handoff") or {}).get("phase"):
             self.samples.clear()
             return
         if row.get("measured_m2") is None:
@@ -196,18 +206,46 @@ class MissionDisplay:
         self.replay = replay
         self.garage = garage
         self.previous = self.latest = self.first_stamp = None
+        self.manual = False
 
     def lines(self, row):
         t = row["stamp_ns"]
-        if not self.latest or t < self.latest["stamp_ns"]:
+        if not self.latest or t < self.latest["stamp_ns"] or row["version"] < self.latest["version"]:
+            self.manual = False
             self.first_stamp, self.previous, self.latest = t, None, None
         if self.latest and t > self.latest["stamp_ns"]:
             self.previous = self.latest
         self.latest = row
         mode = ("回放 · 无控制" if self.replay else "车库仿真" if self.garage else
                 "自主探索" if "goal_type" in row else "仿真导航")
+        switch = row.get("handoff") or {}
+        phase = switch.get("phase")
+        mode = {"return_home": "任务返航", "manual": "人工导航", "cancelled": "目标已取消"}.get(phase, mode)
         elapsed = (t-self.first_stamp if self.replay else t) / 1e9
+        if phase and switch.get("start_ns") is not None:
+            elapsed = (t-switch["start_ns"])/1e9
         lines = [f"{mode}    v{row['version']}   ·   {elapsed:.1f} s"]
+        if self.replay:
+            sec, ns = divmod(row.get("map_ns", t), 10**9)
+            stamp = f"{sec}.{ns:09d}"
+            revision = row.get("replay_revision")
+            if row.get("unmatched_input"):
+                lines.append(f"输入戳 {stamp}  ·  未接入")
+            elif revision is not None:
+                label = f"重算 {revision}" if revision else "初算"
+                lines.append(f"图戳 {stamp}  ·  {label}")
+            else:
+                lines.append(f"图戳 {stamp}")
+        if phase == "exploration" and switch.get("start_ns") is not None and switch.get("return_after_ns"):
+            remaining = switch["return_after_ns"] - (t-switch["start_ns"])
+            lines.append(f"距计划返航  {max(0, remaining)/1e9:.1f} s")
+        elif phase == "return_home":
+            lines.append(f"返航始于 v{switch['switch_version']}   ·   目标为任务初姿")
+        if phase and switch.get("home"):
+            x, y, a = switch["home"]
+            lines.append(f"紫菱形  初姿 ({x:.2f}, {y:.2f})  {math.degrees(a):.0f}°")
+            if phase in ("manual", "cancelled") and switch.get("return_after_ns"):
+                lines.append("人工接管  ·  自动返航已取消")
         area = row.get("measured_m2")
         if area is not None:
             last = self.previous.get("measured_m2") if self.previous else None
@@ -215,6 +253,11 @@ class MissionDisplay:
             unvisited = row.get("untraversed_m2")
             rest = f"   未驶 {unvisited:.2f} m²" if unvisited is not None else ""
             lines.append(f"实测 {area:.2f} m²{delta}{rest}")
+            if "initial_measured_m2" in switch:
+                lines.append(f"首帧实测 {switch['initial_measured_m2']:.2f}  ·  累计新增 {switch['gained_measured_m2']:.2f} m²")
+                lines.append(f"仅靠先验 {switch['active_prior_only_cells']} 格  ·  路径用 {row['swept_prior_cells']} 格")
+            elif not self.garage and not self.replay and row.get("prior_cells"):
+                lines.append(f"路径仅靠先验  {row['swept_prior_cells']} 格  ·  方向门 {row.get('prior_gates', 0)} 项")
         if "sites" in row:
             link = f"枢纽 {row['sites']}   ·   核验边 {row['good_arcs']}" if "good_arcs" in row else f"枢纽 {row['sites']}"
             changes = row.get("changes") or {}
@@ -223,8 +266,33 @@ class MissionDisplay:
             elif changes.get("rechecked"):
                 link += f"   ·   复核 {changes['rechecked']} 条边"
             lines.append(link)
+            if not self.garage and changes.get("withdrawn"):
+                lines.append("粉红箭头为撤销边  ·  不可循迹")
         if target := target_text(row):
-            lines.append(target)
+            if self.replay and (row.get("auto_selection") or {}).get("event") == "reselected":
+                target = target.replace("终点", "新目标", 1)
+            lines.append(("金箭头  " if phase else "") + target)
+        if self.replay:
+            selection = row.get("auto_selection") or {}
+            change = selection.get("event")
+            if change:
+                self.manual = change == "manual"
+            elif row.get("replay_revision", 0) > 0 and row.get("requested_goal"):
+                self.manual = True
+            if change in ("reselected", "released"):
+                x, y = selection["old_goal"][:2]
+                lines.append(f"旧目标  ({x:.2f}, {y:.2f})  ·  停车支撑丢失")
+                lines.append("同帧改选  ·  已核准新路线" if change == "reselected" else "自动解锁  ·  等待可用目标")
+            elif change == "locked":
+                lines.append("自动选点  ·  锁定新目标")
+            elif change == "held":
+                lines.append("自动选点  ·  保留当前目标")
+            elif change == "search":
+                lines.append("自动选点  ·  等待可用目标")
+            elif self.manual and row.get("requested_goal"):
+                lines.append("人工目标  ·  自动选点已关闭")
+            elif change == "cancelled" or row.get("status") == "input_rejected":
+                self.manual = False
         if "goal_type" in row:
             lines.extend(exploration_lines(row))
         if row.get("ok") and not row.get("at_final_goal"):
@@ -236,6 +304,27 @@ class MissionDisplay:
             elif length:
                 lines.append(f"规划长度  {length}   ·   {row['path_poses']} 个姿态")
         lines.append(plan_text(row))
+        if self.replay:
+            if row.get("status") == "input_rejected":
+                lines.append("已清空规划图层  ·  保留历史实测")
+            elif row.get("at_final_goal"):
+                lines.append("实姿已与目标重合  ·  紫线为实录")
+            elif row.get("ok"):
+                lines.append("白线为未执行计划  ·  紫线为实录")
+            else:
+                lines.append("无核准路线  ·  紫线仅为实录")
+        if phase and row.get("execution"):
+            feedback = {"idle":"待回执", "tracking":"跟踪中", "stopped":"已停止", "reached":"段末到达",
+                        "invalidated":"旧路已撤销", "failed":"失败", "rejected":"已拒绝", "fault":"执行故障"}
+            lines.append("最近执行回执  " + feedback.get(row["execution"], row["execution"]))
+        if not self.garage and row.get("measured_pose"):
+            from scout_bringup.vehicle_display import clearance
+            if not self.replay and row.get("swept_prior_cells") and row.get("prior_sweep_marked"):
+                lines.append("浅紫点  ·  计划扫体仅靠先验的格")
+            lines.append("橙红车头  ·  青箭头为上步位移方向")
+            if not self.replay:
+                state = "整车已出圈" if clearance(row["measured_pose"]) > 1.e-7 else "车体仍与先验区相交"
+                lines.append("虚线圈  ·  起点 3 m  ·  " + state)
         motion = measured_change(self.previous, row, self.replay)
         if motion:
             lines.append(motion)

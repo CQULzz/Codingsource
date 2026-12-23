@@ -21,6 +21,23 @@ from sim_stream import DT, SimStream
 from waypoint_adapter import GROUP_TOPICS
 
 
+@pytest.fixture(autouse=True)
+def no_dds_initialization(monkeypatch):
+    # A previous test may have called rclpy.ok(), which creates an inactive
+    # Context in Humble. Keep that exact object and forbid any initialization.
+    previous = rclpy.utilities.g_default_context
+    assert previous is None or not previous.ok()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("offline TARE fixture tried to initialize DDS")
+
+    monkeypatch.setattr(rclpy, "init", forbidden)
+    monkeypatch.setattr(rclpy.utilities.Context, "init", forbidden)
+    yield
+    assert rclpy.utilities.g_default_context is previous
+    assert previous is None or not previous.ok()
+
+
 class Receipts:
     def __init__(self):
         self.original = list(map(json.loads,(DATA/'sim_cpu02/native.jsonl').read_text().splitlines()))
@@ -117,7 +134,7 @@ def test_planner_serializes_real_outputs_without_dds():
     keys = ('path','global_path','trajectory','observed','untraversed','roadmap','goal',
             'exploration_targets','actions','navigation_status')
     h = Header(frame_id='map')
-    owner = SimpleNamespace(e=engine,header=h,z=0.,issue_header=lambda:h,
+    owner = SimpleNamespace(e=engine,sim=True,header=h,z=0.,issue_header=lambda:h,
                             get_logger=lambda:SimpleNamespace(info=lambda *_:None),
                             out={k:SimpleNamespace(publish=lambda msg,k=k:out.update({k:msg})) for k in keys})
     from scout_navigation.messages import decode_grid, xytheta
@@ -132,7 +149,8 @@ def test_planner_serializes_real_outputs_without_dds():
             assert nav['plan_ns']==nav['stamp_ns']==stamp_ns(out['path'].header)==i*DT
             assert bool(out['path'].poses)==nav['ok']==(i>=5)
             assert nav['tare']['source_frame']==(5 if i>=5 else None)
-    assert rclpy.utilities.g_default_context is None
+            assert 'replay_revision' not in nav and 'handoff' not in nav
+            assert nav['prior_sweep_marked']==nav['swept_prior_cells']
 
 
 def test_terminal_lock_requires_real_controller_trace():
@@ -180,7 +198,6 @@ def test_raw_subscription_barrier_without_dds(staged):
                 check_journal(entries[:k]+entries[k+1:],[decision],'indoor')
         with pytest.raises(ValueError):
             check_journal(entries[:-1]+[dict(entries[-1],version=True)],[decision],'indoor')
-    assert rclpy.utilities.g_default_context is None
 
 
 @pytest.fixture
@@ -233,4 +250,3 @@ def test_frozen_hooks_offline(staged):
             staged['Planner'].publish(owner)
     entries = list(map(json.loads,journal.getvalue().splitlines()))
     assert [e['source_frame'] for e in entries]==[None,None,None,None,5] and owner.e.path
-    assert rclpy.utilities.g_default_context is None

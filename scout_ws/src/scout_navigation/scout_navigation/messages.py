@@ -182,6 +182,20 @@ def exploration_markers(header, decision, z):
     return out
 
 
+def prior_marker(header, mission, z, body):
+    """Only cells of this plan's body sweep supported solely by the fixed simulation prior."""
+    mark = Marker(header=header, ns="prior_only_sweep", id=0, type=Marker.POINTS, action=Marker.DELETE)
+    mark.pose.orientation.w = 1.
+    mark.scale.x = mark.scale.y = T.S * .82
+    mark.color.r, mark.color.g, mark.color.b, mark.color.a = .78, .56, 1., .77
+    mark.points = [Point(x=float(i)*T.S, y=float(j)*T.S, z=float(z))
+                   for i, j in sorted(q for q in body if q in mission.prior
+                                      and q not in mission.direct and q not in mission.veto)]
+    if mark.points:
+        mark.action = Marker.ADD
+    return mark
+
+
 def markers(header, engine, z):
     m, g = engine.mission, engine.graph
     out = MarkerArray()

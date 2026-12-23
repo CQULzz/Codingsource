@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Pin or recheck the four offline Garage launch preparations, without launching them."""
 import argparse
-import getpass
 import gzip
 import hashlib
 import json
@@ -41,7 +40,7 @@ def mismatch(a, b):
 
 def command(direction, args):
     opts = ['spawn_xyz', 'spawn_yaw', 'goal', 'direction_audit', 'max_frames', 'prefix_profile']
-    return shlex.join(['env', '-i', f'HOME={Path.home()}', f'USER={getpass.getuser()}', 'PATH=/usr/local/bin:/usr/bin:/bin',
+    return shlex.join(['env', '-i', 'HOME=/home/orin', 'USER=orin', 'PATH=/usr/local/bin:/usr/bin:/bin',
                        'LANG=C.UTF-8', f'GARAGE_RUN_NAME=grade10_{direction}_probe_01',
                        'experiments/garage/run.sh', 'navigation', 'slope'] +
                       [f'{k}:={args[k]}' for k in opts])

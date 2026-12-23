@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ROS 2 与 RViz 启动说明 · Scout</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#102e40;background:#f4f7f6;font:16px/1.7 "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif}
+main{width:min(94%,1000px);margin:auto;padding:0 0 40px}header,footer,summary{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header,footer{flex-wrap:wrap;border-bottom:1px solid #c7d6d9;padding:17px 0;font-size:15px}
+footer{border:0;border-top:1px solid #c7d6d9;color:#476375;font-size:14px;margin-top:25px}
+a{color:#006554;text-underline-offset:4px}a:hover{color:#a74a07}
+a:focus-visible,summary:focus-visible{outline:3px solid #b26b0b;outline-offset:4px}
+h1,h2,p,pre{margin:0}h1{font-size:clamp(26px,3.2vw,40px);line-height:1.32;margin:22px 0 10px}
+h2{font-size:21px;margin:20px 0 7px}p{margin:7px 0;color:#3d5665}strong{color:#122f42}
+code,pre{font:14px/1.63 "DejaVu Sans Mono",monospace;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;padding:12px 16px;background:#142f41;color:#f5fafc;border-radius:6px;margin:8px 0 9px;user-select:all}
+.note{border-left:4px solid #006956;background:#e2f1ea;padding:10px 16px;color:#124e43}
+details{border:1px solid #c9d8d9;background:white;padding:0 18px;margin:10px 0;border-radius:8px}
+details[open]{padding-bottom:10px;border-color:#91b3ab}
+summary{font-weight:650;line-height:1.55;cursor:pointer;list-style:none;padding:13px 0}
+summary::-webkit-details-marker{display:none}summary::after{content:"＋";color:#006956;font-weight:500}
+details[open]>summary{color:#006554;border-bottom:1px solid #d7e4e4;margin-bottom:10px}details[open]>summary::after{content:"−"}
+#tasks{display:flex;flex-direction:column}#tasks details{margin:5px 0}#tasks .chosen{order:-1}
+small{font-size:14px;color:#496575;line-height:1.54}kbd{font:600 14px/1.2 monospace}
+@media(max-width:620px){body{font-size:15px}main{width:92%}header,footer{padding:13px 0;gap:6px 10px;font-size:13px}h1{margin-top:17px}h2{font-size:19px}details{padding:0 12px}pre,code{font-size:13px}pre{padding:10px}summary{padding:11px 0}small{font-size:13px}.note{padding:9px 12px}}
+</style>
+</head>
+<body><main>
+<header><b>SCOUT　/　运行说明</b><a class="back" href="index.html#paths">← 返回离线归档</a></header>
+<h1>在本机启动 ROS 2 与 RViz</h1>
+<p class="note"><strong>只看记录，直接返回首页。</strong> 播放器、原图和复算页均可离线打开。本页只展示命令，不会启动节点、访问 GPU 或控制车辆。</p>
+<h2>1　准备本机环境</h2>
+<p>以下命令用于已构建的 Jetson 工作区。需 ROS 2 Humble、CycloneDDS、图形会话与 RViz 插件、CUDA、CuPy、PyTorch 及原始 HT 权重。实录另需原包，仿真另需本机 Gazebo 场景和插件。Git 克隆不含这些资产。</p>
+<p>仿真终端须未设置 <code>ROS_DISCOVERY_SERVER</code>。启动器选用本机通信域，实录为 85，室内和隧道为 77，Garage 为 79。</p>
+<p>在新的图形终端加载环境。需要第二个终端时，同样执行这四行。</p>
+<pre>cd /home/orin/Documents/ChatGPT/论文/scout_ws
+source /opt/ros/humble/setup.bash
+source install/local_setup.bash
+export ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp</pre>
+<p><strong>一次只启动一项。</strong> 切换前在启动终端按 <kbd>Ctrl+C</kbd>，等全部子节点退出。只关 RViz 时，仿真可能继续运行。</p>
+<h2>2　选择要看的任务</h2>
+<small>当前专题已展开。点击命令块可选中整段，再复制到终端。下面各条启动命令是独立选项。</small>
+<section id="tasks" aria-label="演示任务">
+<details data-topic="replay"><summary>十月实录 · 同帧重选与人工换点</summary>
+<p>使用 10 月 28 日原始 Helios 包及其标定。点云和位姿来自记录，GPU 重算地图与规划，没有运动控制器。首次停在 v20，最多处理 43 帧。</p>
+<pre>ros2 launch scout_bringup replay.launch.py recording:=october goal:=auto_reselect step:=true step_from:=20 max_frames:=43</pre>
+<p>提示暂停后，在已加载相同环境的第二个终端执行下一行。每次前进一帧，执行三次从 v20 到 v23。</p>
+<pre>ROS_DOMAIN_ID=85 ros2 service call /scout/next_frame std_srvs/srv/Trigger '{}'</pre>
+<p>紫色是录制轨迹，白线是规划。可用 RViz 的 <strong>2D Goal Pose</strong> 指定新位置和朝向，首次手动换点会结束自动选点。原验证使用同一 <code>/goal_pose</code> 话题，鼠标拖动尚未独立验证。首页的 358 帧归档只供回看。</p>
+</details>
+<details data-topic="paths"><summary>隧道 · 指定终姿的闭环导航</summary>
+<p>需要本机 AEDE 隧道场景。仿真从原点出发，目标为 (−7.68 m, 2.88 m, −45°)。观察实测枢纽、完整路径和终姿确认。到位后可保持显示，等候新目标。</p>
+<pre>ros2 launch scout_bringup navigation.launch.py scene:=tunnel goal:=-7.68,2.88,-0.7853981633974483</pre>
+<p>此命令只启动当前主安装的一次任务。首页 237 帧及六种导航方法的对照均来自已归档的独立记录。</p>
+</details>
+<details data-topic="explore"><summary>室内 · 自主探索</summary>
+<p>需要 AEDE 室内场景。观察当前目标、路径、实测面积和实体反馈。下列主安装命令未设 39 秒截止，也没有定时返航。</p>
+<pre>ros2 launch scout_bringup exploration.launch.py scene:=indoor policy:=pair</pre>
+<p>要定时返回起点，请改用“探索后返航”中的一条命令。首页固定时长的多组比较另有冻结配置。</p>
+</details>
+<details data-topic="return"><summary>探索后返航 · 室内或隧道</summary>
+<p>需要 AEDE 对应场景。按首张任务图计时，20 秒触发图的头戳是 20.1 秒。回程另计。手动换点会取消定时任务。下列命令每次任选一条。</p>
+<p><strong>室内探索 20 秒后返航</strong></p>
+<pre>ros2 launch scout_bringup exploration.launch.py scene:=indoor policy:=pair_path_ticks return_after_s:=20</pre>
+<p><strong>隧道探索 20 秒后返航</strong></p>
+<pre>ros2 launch scout_bringup exploration.launch.py scene:=tunnel policy:=rate_path_ticks return_after_s:=20</pre>
+<p><strong>室内 30 秒对照</strong>　先检查当前安装是否列出 <code>return_profile</code>。旧版本如缺此项，按工作区根 README 的“安装与重建”更新后再运行。</p>
+<pre>ros2 launch scout_bringup exploration.launch.py --show-args</pre>
+<p>默认进度优先。归档轮在返程中途停车。</p>
+<pre>ros2 launch scout_bringup exploration.launch.py scene:=indoor policy:=pair_path_ticks return_after_s:=30</pre>
+<p>显式绕行。归档轮通过两个实测枢纽返回初姿。</p>
+<pre>ros2 launch scout_bringup exploration.launch.py scene:=indoor policy:=pair_path_ticks return_after_s:=30 return_profile:=detour</pre>
+<p>原地重观版只在独立安装测试，主入口没有该选项。归档的到达或停车结局不能保证新一轮重现。</p>
+</details>
+<details data-topic="slope"><summary>Garage · 坡面转向</summary>
+<p>另需已构建的 Garage 插件和场景，终端须未设置 <code>CYCLONEDDS_URI</code>。给出一个非直行终姿，观察实体回读与平面计划之间的区别。</p>
+<pre>ros2 launch scout_bringup garage.launch.py grade:=turn</pre>
+<p>首页的上坡、下坡和早期失败分别来自不同轮次。这条命令仅运行转向场景。</p>
+</details>
+<details data-topic="failure"><summary>失败复盘 · 仅归档</summary>
+<p>首页展示当时的轨迹、撤销和停车凭证。不同试验有各自的冻结配置和终止条件，此处不提供一键复现命令。若要观察当前程序的闭环行为，可另选隧道导航或室内探索。</p>
+</details>
+</section>
+<footer><span>完整安装条件见工作区根 README 的“安装与重建”，操作说明见 tools/SCOUT_DEMO.md。</span><a class="back" href="index.html#paths">← 返回离线归档</a></footer>
+</main>
+<script>
+function selectTask(){
+ const tasks=[...document.querySelectorAll('[data-topic]')];
+ const current=tasks.find(t=>t.dataset.topic===location.hash.slice(1))||tasks.find(t=>t.dataset.topic==='paths');
+ for(const t of tasks){t.open=t===current;t.classList.toggle('chosen',t===current)}
+ for(const a of document.querySelectorAll('a.back'))a.href='index.html#'+current.dataset.topic;
+}
+selectTask();window.addEventListener('hashchange',selectTask);
+</script></body></html>
