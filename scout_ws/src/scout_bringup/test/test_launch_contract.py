@@ -20,6 +20,24 @@ def context(monkeypatch, tmp_path):
     return LaunchContext()
 
 
+@pytest.fixture
+def simulator_includes(monkeypatch):
+    """Inspect forwarding with the real launch files, even in a replay-only build."""
+    from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
+    from scout_bringup import launch_system
+    try:
+        get_package_share_directory("scout_sim")
+    except PackageNotFoundError:
+        source = Path(__file__).resolve().parents[2] / "scout_sim"
+        assert (source / "launch/sim.launch.py").is_file()
+
+        def share_directory(name):
+            return str(source) if name == "scout_sim" else get_package_share_directory(name)
+
+        monkeypatch.setattr(launch_system, "get_package_share_directory", share_directory)
+    return launch_system.sim_source
+
+
 def before_nodes(context, description, **overrides):
     context.launch_configurations.update(overrides)
     for action in description.entities:
@@ -160,9 +178,8 @@ def test_fixed_goal_checks_reject_incompatible_options(context, options, message
     ("sensor", "measured", "evidence"), ("sensor", "none", "evidence"),
     ("detour", "none", "evidence"), ("probe", "none", "evidence"),
 ])
-def test_fixed_goal_parameters_only_reach_planner(context, scene, prefix, recovery, terminal):
+def test_fixed_goal_parameters_only_reach_planner(context, simulator_includes, scene, prefix, recovery, terminal):
     from launch.utilities import perform_substitutions
-    from scout_bringup.launch_system import sim_source
     import yaml
     if prefix == "sensor":
         require_calibration(scene)
@@ -179,15 +196,14 @@ def test_fixed_goal_parameters_only_reach_planner(context, scene, prefix, recove
     assert (params["prefix_profile"], params["recovery_profile"], params["terminal_profile"]) == (
         prefix, recovery, terminal)
     assert params["default_goal"] == options["goal"]
-    for child in sim_source(context):
+    for child in simulator_includes(context):
         assert not {"recovery_profile", "terminal_profile"} & {k for k, v in child.launch_arguments}
 
 
 @pytest.mark.parametrize("profile", ["off", "rolling", "truncate", "arrival"])
 @pytest.mark.parametrize("scene", ["indoor", "tunnel"])
-def test_handoff_only_reaches_exploration_planner(context, profile, scene):
+def test_handoff_only_reaches_exploration_planner(context, simulator_includes, profile, scene):
     from launch.utilities import perform_substitutions
-    from scout_bringup.launch_system import sim_source
     import yaml
     desc = simulation("exploration")
     before_nodes(context, desc, scene=scene, policy="rate_path_ticks", relay_profile=profile, return_after_s="7.25")
@@ -198,7 +214,7 @@ def test_handoff_only_reaches_exploration_planner(context, profile, scene):
     params = next(iter(yaml.safe_load(Path(filename).read_bytes()).values()))["ros__parameters"]
     assert (params["relay_profile"], params["return_after_s"]) == (profile, "7.25")
     assert params["sim_prior"] and params["mode"] == "exploration"
-    for child in sim_source(context):
+    for child in simulator_includes(context):
         assert not {"relay_profile", "return_after_s"} & {k for k, v in child.launch_arguments}
 
 
@@ -226,9 +242,8 @@ def test_reject_unverified_handoff_configuration(context, options):
 
 @pytest.mark.parametrize("scene", ["indoor", "tunnel"])
 @pytest.mark.parametrize("profile", [None, "detour"])
-def test_timed_return_profile_only_reaches_exploration_planner(context, scene, profile):
+def test_timed_return_profile_only_reaches_exploration_planner(context, simulator_includes, scene, profile):
     from launch.utilities import perform_substitutions
-    from scout_bringup.launch_system import sim_source
     import yaml
     desc = simulation("exploration")
     options = {"return_profile": profile} if profile else {}
@@ -241,7 +256,7 @@ def test_timed_return_profile_only_reaches_exploration_planner(context, scene, p
     assert params["return_profile"] == (profile or "progress")
     assert params["return_scene"] == scene and params["return_after_s"] == "30"
     assert "prefix_profile" not in params and params["relay_profile"] == "off"
-    for child in sim_source(context):
+    for child in simulator_includes(context):
         assert not {"return_scene", "return_profile", "return_after_s"} & {k for k, v in child.launch_arguments}
 
 

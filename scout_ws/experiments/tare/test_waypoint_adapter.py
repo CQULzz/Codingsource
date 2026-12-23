@@ -11,6 +11,20 @@ from scout_navigation.engine import Engine
 from waypoint_adapter import GROUP_TOPICS, WaypointAdapter
 
 
+def require_recording(label, frames, *, inputs=False):
+    """Check the files used by this case. Corrupt recordings still fail in the readers."""
+    folder = EVIDENCE / label
+    paths = [folder / "observations.jsonl"]
+    if inputs:
+        paths.append(folder / "inputs.json")
+    paths.extend(HT / f"frame_{i:04d}.npz" for i in range(1, frames + 1))
+    for path in paths:
+        if not path.exists():
+            pytest.skip(f"Requires recorded TARE/HT fixture {path.parent.name}/{path.name}")
+    if not RAW.exists() or (RAW.is_dir() and not any(RAW.glob("*.db3"))):
+        pytest.skip("Requires the original September SQLite recording")
+
+
 def log(label):
     with (EVIDENCE / label / "observations.jsonl").open() as lines:
         return [json.loads(line) for line in lines]
@@ -18,6 +32,7 @@ def log(label):
 
 @pytest.mark.parametrize("label", ["upstream15", "real15"])
 def test_recorded_and_no_more_tare(label):
+    require_recording(label, 21, inputs=True)
     events = stable(list(replay(label)))
     summary = summarize(events)
     rows = {e["frame"]: e for e in events if e["event"] == "map"}
@@ -83,6 +98,7 @@ def test_recorded_and_no_more_tare(label):
 
 @pytest.mark.parametrize("fault", ["incomplete", "duplicate", "future", "stale_input"])
 def test_recorded_stream_fails_closed(fault):
+    require_recording("upstream15", 6 if fault == "stale_input" else 5)
     raw = log("upstream15")
     adapter = WaypointAdapter(Engine())
     adapter.receive(raw[0])

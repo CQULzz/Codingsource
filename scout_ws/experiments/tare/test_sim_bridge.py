@@ -14,10 +14,10 @@ from std_msgs.msg import Header
 from scout_navigation.node import Planner
 from scout_navigation.messages import stamp_ns
 from sim_bridge import SimBridge, TareEngine, offline_step
-from sim_cpu import triples
+from sim_cpu import SIM, triples
 from sim_native import DATA, commands
 from sim_planner import TarePlanner, physical_feedback, pose_error
-from sim_stream import DT, SimStream
+from sim_stream import DT, ENV, SCENES, SimStream
 from waypoint_adapter import GROUP_TOPICS
 
 
@@ -38,6 +38,20 @@ def no_dds_initialization(monkeypatch):
     assert previous is None or not previous.ok()
 
 
+def require_files(*paths):
+    for path in paths:
+        if not path.exists():
+            pytest.skip(f"Requires external TARE fixture {path.parent.name}/{path.name}")
+
+
+@pytest.fixture
+def indoor_recording():
+    scene = ENV / SCENES["indoor"] / "scenario"
+    require_files(DATA / "sim_cpu02/native.jsonl", SIM / "tare_wire/triples.json",
+                  SIM / "indoor_farwirecmu01/observations/observations_0.db3",
+                  scene / "setup.json", scene / "rays.bin")
+
+
 class Receipts:
     def __init__(self):
         self.original = list(map(json.loads,(DATA/'sim_cpu02/native.jsonl').read_text().splitlines()))
@@ -54,7 +68,7 @@ class Receipts:
         self.resets.append(reason)
 
 
-def test_held_and_reselected_with_real_grid():
+def test_held_and_reselected_with_real_grid(indoor_recording):
     r = Receipts()
     engine = TareEngine(SimBridge(SimStream('indoor'),r))
     mission = graph = None
@@ -87,7 +101,7 @@ def test_held_and_reselected_with_real_grid():
     assert len(r.resets)==1 and r.resets[0]['source_frame']==5
 
 
-def test_no_future_scan_after_missing_group():
+def test_no_future_scan_after_missing_group(indoor_recording):
     archive = Receipts()
     archive.original = [e for e in archive.original if e['event']!='runtime']
     bridge = SimBridge(SimStream('indoor'),archive)
@@ -101,7 +115,7 @@ def test_no_future_scan_after_missing_group():
     assert not bridge.active
 
 
-def test_wrong_scan_is_terminal():
+def test_wrong_scan_is_terminal(indoor_recording):
     bridge = SimBridge(SimStream('indoor'),Receipts())
     with closing(triples('indoor_farwirecmu01',2)) as stream:
         next(stream)
@@ -121,13 +135,19 @@ def test_launch_description_only():
     cfg = runpy.run_path(str(Path(__file__).with_name('sim_tare.launch.py')))
     args = cfg['generate_launch_description']().get_launch_arguments()
     assert {'label','record','scene','sim_nav_timeout'}<={p.name for p in args}
+    from replay import NATIVE, PLANNERS, TARE
+    require_files(TARE / "build" / PLANNERS["upstream"][0])
+    for pkg, binary in (("terrain_analysis", "terrainAnalysis"),
+                        ("terrain_analysis_ext", "terrainAnalysisExt")):
+        require_files(NATIVE / "lib" / pkg / binary, NATIVE / "share" / pkg / "launch" / (pkg + ".launch"))
     for scene in ('indoor','tunnel'):
+        require_files(TARE / "src/config" / (scene + ".yaml"))
         cmd = commands(scene)
         assert len(cmd)==3 and scene+'.yaml' in cmd['native'][3]
         assert all('cmd_vel' not in str(c) and 'planar_trajectory' not in str(c) for c in cmd.values())
 
 
-def test_planner_serializes_real_outputs_without_dds():
+def test_planner_serializes_real_outputs_without_dds(indoor_recording):
     # Exercise upstream publish(), including markers and empty paths, without ROS transport.
     engine = TareEngine(SimBridge(SimStream('indoor'),Receipts()))
     out = {}
@@ -155,6 +175,7 @@ def test_planner_serializes_real_outputs_without_dds():
 
 def test_terminal_lock_requires_real_controller_trace():
     from sim_live_check import validate
+    require_files(DATA / "sim_reset10_01/request.json")
     with pytest.raises(ValueError,match='not a live simulation'):
         validate(DATA/'sim_reset10_01',DATA/'sim_reset10_01/summary.json')
 
@@ -201,11 +222,14 @@ def test_raw_subscription_barrier_without_dds(staged):
 
 
 @pytest.fixture
-def staged(monkeypatch, tmp_path):
+def staged(monkeypatch, tmp_path, indoor_recording):
     import sys
     from types import ModuleType
     from sim_native import ROOT
     addons = ROOT/'evidence/sim/tunnel_120_capture'
+    planner = 'src/scout_navigation/scout_navigation/node.py'
+    sealed = ROOT / 'evidence/exploration/tunnel120_study/build_frozen' / planner
+    require_files(addons / 'stage.py', addons / 'trial_order.py', addons / 'stage_planner.py', sealed)
     ctl = runpy.run_path(str(addons/'stage.py'))['render'](ROOT/'src/scout_sim/scripts/execute_path.py')
     assert b'SCOUT_SIM_OBSERVATION_LIMIT' in ctl and b'locked' in ctl
     hooks = ModuleType('scout_navigation.trial_order')
@@ -215,16 +239,22 @@ def staged(monkeypatch, tmp_path):
     # The historical journal has a source pin. Exercise it on its exact
     # Git input and verify equality to the independently sealed instrument.
     import subprocess
-    planner = 'src/scout_navigation/scout_navigation/node.py'
+    revision = "e02d034a8ebeba1418e193d57a8fade798ea6d51"
+    if not any((folder / ".git").exists() for folder in (ROOT, *ROOT.parents)):
+        pytest.skip("Requires the research Git history for the frozen planner")
+    check = subprocess.check_output(["git", "cat-file", "--batch-check"], cwd=ROOT,
+                                    input=(revision + "\n").encode())
+    if check.strip() == (revision + " missing").encode():
+        pytest.skip("Requires the original e02d034 planner commit")
     frozen = tmp_path/'node.py'
     frozen.write_bytes(subprocess.check_output(
-        ['git', 'show', 'e02d034a8ebeba1418e193d57a8fade798ea6d51:'+planner], cwd=ROOT))
+        ['git', 'show', revision+':'+planner], cwd=ROOT))
     render = runpy.run_path(str(addons/'stage_planner.py'))['render']
     if (ROOT/planner).read_bytes() != frozen.read_bytes():
         with pytest.raises(ValueError, match='review the planner source'):
             render(ROOT/planner)
     src = render(frozen)
-    assert src == (ROOT/'evidence/exploration/tunnel120_study/build_frozen'/planner).read_bytes()
+    assert src == sealed.read_bytes()
     exec(src,staged)
     return staged
 

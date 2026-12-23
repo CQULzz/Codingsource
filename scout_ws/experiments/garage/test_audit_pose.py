@@ -11,6 +11,8 @@ import audit_pose as check
 class GarageGeometry(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if not check.GARAGE.exists():
+            raise unittest.SkipTest("Requires the external CMU Garage mesh (SCOUT_ARCHIVE)")
         cls.mesh = check.load_mesh(check.GARAGE)
 
     @staticmethod
