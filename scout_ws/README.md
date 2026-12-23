@@ -210,7 +210,7 @@ ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=85 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp pyth
 
 ## 安装与重建
 
-当前采用本机已有 Ubuntu 22.04 ARM64、Python 3.10、ROS 2 Humble、CycloneDDS、colcon、rviz2、grid_map_msgs、grid_map_rviz_plugin、rviz_2d_overlay_msgs 和 rviz_2d_overlay_plugins。GPU 进程单独载入本机 CUDA、CuPy、PyTorch 和原始模型。上游仓库没有附带模型、bag、离线仿真依赖与场景。原始目录与 GPU 依赖详见 [感知](src/scout_perception/README.md) 和 [仿真](src/scout_sim/README.md)。其他设备尚未验证。无 CPU 感知分支。
+当前采用本机已有 Ubuntu 22.04 ARM64、Python 3.10、ROS 2 Humble、CycloneDDS、colcon、rviz2、grid_map_msgs、grid_map_rviz_plugin、rviz_2d_overlay_msgs 和 rviz_2d_overlay_plugins。GPU 进程单独载入本机 CUDA、CuPy、PyTorch 和原始模型。上游仓库没有附带模型、bag、离线仿真依赖与场景。原始目录与 GPU 依赖详见 [感知](src/scout_perception/README.md) 和 [仿真](src/scout_sim/README.md)。感知优化档位与实测边界见 [性能说明](src/scout_perception/PERFORMANCE.md)。其他设备尚未验证。无 CPU 感知分支。
 
 在未加载旧 overlay 的新 shell 中执行。将 ccache 限定在工作区，可避开受限终端无法写入系统临时目录的问题。
 

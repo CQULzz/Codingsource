@@ -1,4 +1,5 @@
 """Full-resolution directional inference on the original Scout GPU mapper."""
+import os
 from pathlib import Path
 from time import perf_counter
 import numpy as np
@@ -9,7 +10,14 @@ from .runtime import mapper_weights, resolve_variance_profile
 
 
 class Pipeline:
-    def __init__(self, assets, weights, *, simulation=False, variance_profile="auto", terrain_profile="flat"):
+    def __init__(self, assets, weights, *, simulation=False, variance_profile="auto", terrain_profile="flat",
+                 compute_profile=None):
+        profile = os.environ.get("SCOUT_PERCEPTION_PROFILE", "optimized") if compute_profile is None else compute_profile
+        if profile not in ("reference", "optimized"):
+            raise ValueError("SCOUT_PERCEPTION_PROFILE must be reference or optimized")
+        self.optimized = profile == "optimized"
+        from . import quality_cuda
+        self.quality = quality_cuda.quality if self.optimized else native.quality
         if terrain_profile not in ("flat","local_plane") or (not simulation and terrain_profile != "flat"):
             raise ValueError("local_plane is an explicit simulation-only terrain profile")
         self.terrain_profile = terrain_profile
@@ -42,13 +50,14 @@ class Pipeline:
             # T121 extends the same project's fusion kernel for absolute endpoint/origin pairs.
             from .fusion121 import DeterministicFusion
             self.mapper.deterministic_fusion = DeterministicFusion(
-                self.mapper.param, direct_initialization=terrain_profile=='local_plane')
+                self.mapper.param, direct_initialization=terrain_profile=='local_plane',
+                optimized=self.optimized)
         self.kernels = native.context_module(cp, source)
         self.model = native.student119(torch, source, Path(weights).read_bytes(), self.device)
         self.last = -1
         self.variance_elapsed_ns = 0
         self.map_elapsed_ns = 0
-        self.info = dict(device=torch.cuda.get_device_name(), cupy=cp.__version__, torch=torch.__version__,
+        self.info = dict(compute_profile=profile, device=torch.cuda.get_device_name(), cupy=cp.__version__, torch=torch.__version__,
                          torch_cuda=torch.version.cuda, runtime=cp.cuda.runtime.runtimeGetVersion(),
                          driver=cp.cuda.runtime.driverGetVersion(), weight_sha256=native.WEIGHT,
                          mapper_profile=native.PROFILE, model_sha256=native.MODEL,
@@ -128,11 +137,13 @@ class Pipeline:
         max_error = float(cp.max(dist).item()) if dist.size else 0.
         if max_error > .0201:
             raise RuntimeError(f'Point-to-cell mismatch: {max_error} m')
-        ground, observed, rejected = native.quality(cp,z,variance)
+        ground, observed, rejected = self.quality(cp,z,variance)
         # Local steps, not absolute ENU altitude. Maintain finite rejects as occupied.
-        from cupyx.scipy.ndimage import minimum_filter
-        low = minimum_filter(cp.where(observed,ground,cp.float32(cp.inf)), size=5)
-        hard = observed & (ground-low > .18)
+        # Both simulation branches below compute their own hard mask.
+        if not self.simulation or not self.optimized:
+            from cupyx.scipy.ndimage import minimum_filter
+            low = minimum_filter(cp.where(observed,ground,cp.float32(cp.inf)), size=5)
+            hard = observed & (ground-low > .18)
         diagnostics = {}
         planes = {}
         if self.terrain_profile == 'local_plane':
@@ -201,12 +212,15 @@ class Pipeline:
         me = direct[crop]
         ob = obstacle[crop]
         h = z[crop]
-        ph = me.copy()
+        if not self.optimized:
+            ph = me.copy()
         fresh = (m.new_map[2,26:-26,26:-26][::-1,::-1] > 0) & me
         # Keep network context separate from true measured support.
         packet = dict(ns=np.int64(ns), xy=np.r_[xy,.04], h=h.get(), me=me.get(), ob=ob.get(),
-                      ph=ph.get(), v=valid.get(), s=scores.get(), hard=hard[crop].get(), fresh=fresh.get(),
+                      ph=None if self.optimized else ph.get(), v=valid.get(), s=scores.get(), hard=hard[crop].get(), fresh=fresh.get(),
                       root_m=np.r_[base[:2,3],np.arctan2(base[1,0],base[0,0])])
+        if self.optimized:
+            packet['ph'] = packet['me'].copy()
         if self.simulation:
             packet['expired'] = expired[crop].get()
             packet.update({k:v[crop].get() for k,v in planes.items()})

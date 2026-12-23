@@ -114,7 +114,9 @@ __global__ void emit_rays(const float* xyz,const int* flags,const float* t,const
  int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=n)return;int m=width*width;
  t+=3*i;
  long long base=(long long)i*steps;
+#ifndef SCOUT_SPARSE_PAYLOAD
  for(int j=0;j<steps;++j){cells[base+j]=m;upper[base+j]=__int_as_float(0x7f800000);decrement[base+j]=0;inflation[base+j]=0;}
+#endif
  if(!(flags[i]&1))return;
  float x=xyz[3*i],y=xyz[3*i+1],z=xyz[3*i+2];
  float vx=x-t[0],vy=y-t[1],vz=z-t[2],length=sqrtf(vx*vx+vy*vy+vz*vz);
@@ -139,7 +141,12 @@ __global__ void emit_rays(const float* xyz,const int* flags,const float* t,const
   float dx=x-nx,dy=y-ny,dz=z-nz;if(dx*dx+dy*dy+dz*dz<.1f)continue;
   long long event=base+j;
   if(fixed[2*m+c]<.5f) {
-   if(nz<fixed[5*m+c]||fixed[6*m+c]<.5f){cells[event]=c;upper[event]=nz;}
+   if(nz<fixed[5*m+c]||fixed[6*m+c]<.5f){
+    cells[event]=c;upper[event]=nz;
+#ifdef SCOUT_SPARSE_PAYLOAD
+    decrement[event]=0;inflation[event]=0;
+#endif
+   }
    continue;
   }
   float age=fixed[4*m+c];if(age<.5f)continue;
@@ -149,6 +156,9 @@ __global__ void emit_rays(const float* xyz,const int* flags,const float* t,const
   if(newmap[3*m+c]>q[12]&&age<1.f)continue;
   cells[event]=c;decrement[event]=q[16]/(length/q[14]);inflation[event]=1;
   if(nz<fixed[5*m+c]||fixed[6*m+c]<.5f)upper[event]=nz;
+#ifdef SCOUT_SPARSE_PAYLOAD
+  else upper[event]=__int_as_float(0x7f800000);
+#endif
  }
 }
 __global__ void reduce_rays(const float* fixed,const int* starts,const int* ends,
@@ -174,11 +184,14 @@ __global__ void metadata(const int* cells,const int* flags,int n,int m,float* po
 
 class DeterministicFusion:
     """GPU stable reductions; float32 map storage, ordered float64 sums."""
-    def __init__(self, param, *, direct_initialization=False):
+    def __init__(self, param, *, direct_initialization=False, optimized=False):
+        self.optimized = optimized
         self.param = param
         self.pending121 = None
         self.width = int(param.cell_n)
         options=('--std=c++11',)
+        if optimized:
+            options += ('-DSCOUT_SPARSE_PAYLOAD=1',)
         if direct_initialization:
             options += ('-DSCOUT_DIRECT_INITIALIZATION=1',)
         self.module = cp.RawModule(code=_SOURCE, options=options)
@@ -238,18 +251,25 @@ class DeterministicFusion:
         xy=cp.empty((n,2),cp.int32)
         self._launch('prepare',n,(packed,R,t,q,world,np.int32(cx),np.int32(cy),xy,prior,np.int32(n),np.int32(self.width),xyz,noise,cells,flags,errors))
         stats=cp.zeros(4,dtype=cp.float64)
-        self.kernels['drift']((1,),(1,),(errors,flags,np.int32(n),np.int32(p.enable_drift_compensation),
-            np.int32(p.min_height_drift_cnt),np.float32(position_noise),np.float32(orientation_noise),
-            np.float32(p.position_noise_thresh),np.float32(p.orientation_noise_thresh),np.float32(p.max_drift),
-            np.float32(p.drift_compensation_alpha),stats))
-        prior[0] += stats[3].astype(cp.float32)
+        # T121 rejects drift-enabled configurations above. The global count
+        # stats[1] is diagnostic only. Local inlier flags still feed reduce_points.
+        if not self.optimized:
+            self.kernels['drift']((1,),(1,),(errors,flags,np.int32(n),np.int32(p.enable_drift_compensation),
+                np.int32(p.min_height_drift_cnt),np.float32(position_noise),np.float32(orientation_noise),
+                np.float32(p.position_noise_thresh),np.float32(p.orientation_noise_thresh),np.float32(p.max_drift),
+                np.float32(p.drift_compensation_alpha),stats))
+            prior[0] += stats[3].astype(cp.float32)
         order,starts,ends=self._ordered_ranges(cells,m)
         self._launch('reduce_points',m,(prior,xyz,noise,flags,order,starts,ends,np.int32(m),q,elevation_map,new_map))
         if p.enable_visibility_cleanup and n:
             steps=int(math.ceil(float(p.max_ray_length)/(float(p.resolution)/math.sqrt(2))))
             if steps>10000 or n*steps>2**31-1:
                 raise ValueError('Visibility event capacity outside deterministic implementation bounds')
-            slots=n*steps;ray_cells=cp.empty(slots,cp.int32);upper=cp.empty(slots,cp.float32)
+            slots=n*steps
+            # Only cell ids are read unconditionally. Initialize those in a
+            # coalesced pass, and fully populate each emitted payload in CUDA.
+            ray_cells = cp.full(slots,m,cp.int32) if self.optimized else cp.empty(slots,cp.int32)
+            upper=cp.empty(slots,cp.float32)
             decrement=cp.empty(slots,cp.float32);inflation=cp.empty(slots,cp.int32)
             fixed=elevation_map.copy()
             self._launch('emit_rays',n,(xyz,flags,t,q,world,optics,np.int32(cx),np.int32(cy),
