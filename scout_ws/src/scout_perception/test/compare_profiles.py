@@ -12,12 +12,12 @@ from rclpy.serialization import deserialize_message
 from sensor_msgs.msg import PointCloud2
 
 from scout_perception import bag, messages, recording, runtime
-from scout_perception.gpu import Pipeline
 
 
 def simulation_frames(path):
     with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro&immutable=1', uri=True)) as con:
         pending = {}
+        last_ns = -1
         types = {'/scout/points': PointCloud2, '/scout/odom': Odometry}
         sql = ('SELECT name,data FROM messages JOIN topics ON topics.id=messages.topic_id '
                'WHERE name IN (?,?) ORDER BY timestamp,messages.id')
@@ -25,8 +25,13 @@ def simulation_frames(path):
             msg = deserialize_message(payload, types[name])
             ns = bag.time_ns(msg)
             pair = pending.setdefault(ns, {})
+            if ns <= last_ns or name in pair:
+                raise ValueError(f"Repeated or unordered input: {name} at {ns}")
             pair[name] = msg
             if len(pair) == 2:
+                if min(pending) != ns:
+                    raise ValueError(f"Missing simulation input before {ns}")
+                last_ns = ns
                 pc = pair['/scout/points']
                 pose = pair['/scout/odom'].pose.pose
                 del pending[ns]
@@ -44,12 +49,28 @@ def same(label, left, right):
         raise RuntimeError(f"Mismatch at {label}")
 
 
-def compare(name, path, count, warmup):
+def capture_stats(fusion):
+    # Keep the returned GPU array for comparison outside the timed region.
+    original = fusion.fuse
+
+    def wrapped(*args, **kwargs):
+        fusion.last_stats = original(*args, **kwargs)
+        return fusion.last_stats
+
+    return wrapped
+
+
+def compare(name, path, count, warmup, weights):
+    from scout_perception.gpu import Pipeline
     sim = name in ('indoor', 'garage')
-    streams = simulation_frames(path) if sim else real_frames(name, path)
-    models = [Pipeline(runtime.RAW, runtime.WEIGHTS, simulation=sim,
+    streams = simulation_frames(path) if sim else real_frames(name, recording.validate(name, path))
+    models = [Pipeline(runtime.RAW, weights, simulation=sim,
                        terrain_profile='local_plane' if name == 'garage' else 'flat',
                        compute_profile=profile) for profile in ('reference', 'optimized')]
+    if sim:
+        for model in models:
+            fusion = model.mapper.deterministic_fusion
+            fusion.fuse = capture_stats(fusion)
     samples = []
     for index, (ns, xyz, base, lidar, origins) in enumerate(islice(streams, count)):
         records = [None, None]
@@ -64,6 +85,7 @@ def compare(name, path, count, warmup):
         if not sim:
             same((ns, 'cloud'), cloud_a, cloud_b)
         else:
+            same((ns, 'fusion_stats'), *(m.mapper.deterministic_fusion.last_stats.get() for m in models))
             left, right = [m.mapper.deterministic_fusion.audit121 for m in models]
             for k in range(6):
                 same((ns, 'ray', k), left[k].get(), right[k].get())
@@ -86,9 +108,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', choices=['september', 'october', 'indoor', 'garage'])
     parser.add_argument('path', type=Path, help='Real bag directory or simulation SQLite bag file')
+    parser.add_argument('--weights', type=Path, default=runtime.WEIGHTS)
     parser.add_argument('--frames', type=int, required=True)
     parser.add_argument('--warmup', type=int, default=3)
     args = parser.parse_args()
     if not 0 <= args.warmup < args.frames:
         parser.error('expected 0 <= warmup < frames')
-    compare(args.source, args.path, args.frames, args.warmup)
+    compare(args.source, args.path, args.frames, args.warmup, args.weights)

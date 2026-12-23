@@ -1,5 +1,7 @@
 # Scout GPU 感知
 
+默认启用优化版高程筛选。启动日志的 `compute_profile` 显示实际档位。[查看 Orin 配对测试、复现方法和回退命令](PERFORMANCE.md)。
+
 ## 在新目录部署
 
 构建只需 ROS 2 Humble 和 ament_python 工具链。运行需要另备两份原始权重、GPU 环境和对应模式的数据。权重、录制和运行库均不随此包分发。

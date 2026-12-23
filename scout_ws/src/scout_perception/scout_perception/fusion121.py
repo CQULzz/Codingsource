@@ -251,9 +251,11 @@ class DeterministicFusion:
         xy=cp.empty((n,2),cp.int32)
         self._launch('prepare',n,(packed,R,t,q,world,np.int32(cx),np.int32(cy),xy,prior,np.int32(n),np.int32(self.width),xyz,noise,cells,flags,errors))
         stats=cp.zeros(4,dtype=cp.float64)
-        # T121 rejects drift-enabled configurations above. The global count
-        # stats[1] is diagnostic only. Local inlier flags still feed reduce_points.
-        if not self.optimized:
+        # Drift is disabled by the T121 contract. Preserve the entire return
+        # vector, including the diagnostic inlier count, without the serial sum.
+        if self.optimized:
+            stats[1] = cp.count_nonzero(flags & 4)
+        else:
             self.kernels['drift']((1,),(1,),(errors,flags,np.int32(n),np.int32(p.enable_drift_compensation),
                 np.int32(p.min_height_drift_cnt),np.float32(position_noise),np.float32(orientation_noise),
                 np.float32(p.position_noise_thresh),np.float32(p.orientation_noise_thresh),np.float32(p.max_drift),
