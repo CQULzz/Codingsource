@@ -1,4 +1,4 @@
-> **[Scout ROS 2 统一程序 · 构建与启动](ROS2.md)**　[工作空间](scout_ws/README.md) · [演示手册](scout_ws/tools/SCOUT_DEMO.md)。以下保留原项目历史说明。
+> **[中文交接手册](HANDOFF.md)** · **[Scout ROS 2 统一程序 · 构建与启动](ROS2.md)**　[工作空间](scout_ws/README.md) · [演示手册](scout_ws/tools/SCOUT_DEMO.md)。以下保留原项目历史说明。
 
 # Scout 复杂地形导航与未知环境探索
 

@@ -1,5 +1,7 @@
 # Scout ROS 2 Humble
 
+[中文交接手册与实测验收](HANDOFF.md)
+
 从仓库根目录执行 `./scout`。脚本自动加载 Humble 和本工作空间，限定 ROS 本机通信，使用 CycloneDDS。每次只运行一个任务。无参数时只检查回放配置，不启动节点。原始 ROS 2 入口和分包接口均保留。
 
 ## 环境

@@ -1,5 +1,7 @@
 # Scout · 复杂地形导航与探索
 
+**[接手请先读交接手册](../HANDOFF.md)** · [发布版构建与启动](../ROS2.md)
+
 **[打开 Scout 中文离线演示](evidence/visual/index.html)** · [按专题查看启动命令](evidence/visual/launch_guide.html) · [运行 ROS 2 与 RViz](tools/SCOUT_DEMO.md) · [统一入口验证](evidence/replay/unified_01/README.md) · [研发记录](AGENTS.md)
 
 **[从一个入口启动 ROS 2](#在本机启动)**。先加载本机 Humble 和工作空间，再运行 `ros2 launch scout_bringup scout.launch.py check_only:=true` 检查默认九月实录的配置。去掉检查参数会打开 RViz 和真实数据回放，回放没有车辆控制。用 `mode` 切换导航、探索和 Garage 仿真。原四个专用入口继续可用。
