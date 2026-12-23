@@ -113,6 +113,87 @@ class ViewerTest(unittest.TestCase):
         self.assertIsNone(c["source"])
         self.assertTrue(c["warnings"])
 
+    def set_route(self, v, target, start=(0,0,0), rechecked=False):
+        t = v * viewer.STEP
+        home = [1,0,0]
+        end = target or home
+        m = viewer.math.dist(start[:2], end[:2])
+        self.track[v-1].update(x=start[0], y=start[1], yaw=start[2])
+        self.events[v-1]["result"].update(
+            measured_pose=list(start), final_goal=home, intermediate=target is not None,
+            intermediate_target=target, planned_end=end[:], path_m=m, revalidated=rechecked,
+            status="revalidated" if rechecked else ("verified_prefix" if target else "verified"))
+        path = dict(topic="path", frame="map", stamp_ns=t, poses=3, length_xy_m=m,
+                    start=[*start[:2],99], start_yaw=start[2], end=[*end[:2],-42], end_yaw=end[2])
+        goal = dict(topic="goal", frame="map", stamp_ns=t, xyz=[1,0,37], yaw=0)
+        self.events.extend([path,goal])
+        return path,goal
+
+    def test_local_change_and_resume_are_current_not_previous_action(self):
+        self.set_route(1, [0,0,1])
+        self.set_route(2, [.5,0,1], (0,0,1))
+        self.set_route(3, None, (.5,0,1))
+        self.save()
+        result = viewer.build(self.e,self.t)
+        a,b,c = result["frames"]
+        self.assertEqual(a["nav"]["local"],[0,0,1])
+        self.assertEqual(b["nav"]["published"],[1,0,0])
+        self.assertEqual([b["metStation"],b["nav"]["station"],b["source"]],[1,2,0])
+        self.assertEqual(c["metStation"],2)
+        self.assertNotIn("local",c["nav"])
+        self.assertIn([2,"重接整路"],result["marks"])
+        self.assertEqual([r["still"] for r in (a,b,c)],[0,0,0])
+
+    def test_rotation_only_wraps_yaw_and_allows_revalidated_path(self):
+        p,_ = self.set_route(1,[0,0,1],rechecked=True)
+        p["end_yaw"] += viewer.math.tau
+        self.save()
+        n = viewer.build(self.e,self.t)["frames"][0]["nav"]
+        self.assertTrue(n["localXY"])
+        self.assertFalse(n["localAligned"])
+        self.assertEqual(n["path_m"],0)
+
+    def test_ambiguous_or_inconsistent_station_is_never_plotted(self):
+        p,g = self.set_route(1,[0,0,1])
+        n = self.events[0]["result"]
+        for obj,key,bad in [(p,"stamp_ns",5),(p,"frame","odom"),(p,"poses",1),
+                            (p,"end_yaw",0),(p,"end",[1,0,1]),(p,"length_xy_m",2),
+                            (p,"start_yaw",1),(n,"intermediate",False),(n,"ok",False),
+                            (n,"status","rejected"),(n,"map_ns",None),(n,"at_final_goal",True),
+                            (n,"planned_end",[0,0,0]),(g,"yaw",.02),(g,"stamp_ns",0)]:
+            with self.subTest(key=key,bad=bad):
+                original = obj.copy()
+                obj[key] = bad
+                self.save()
+                f = viewer.build(self.e,self.t)["frames"][0]
+                self.assertNotIn("local",f["nav"] or {})
+                self.assertTrue(f["warnings"])
+                obj.clear()
+                obj.update(original)
+        for obj in (p,g,self.events[0]):
+            self.events.append(obj)
+            self.save()
+            f = viewer.build(self.e,self.t)["frames"][0]
+            self.assertNotIn("local",f["nav"] or {})
+            self.assertTrue(f["warnings"])
+            self.events.pop()
+
+    def test_gap_and_missing_status_never_carry_an_endpoint(self):
+        self.set_route(1,[0,0,1])
+        self.set_route(2,[0,0,1],rechecked=True)
+        self.set_route(3,None)
+        self.track[2]["source_status"] = self.events.pop(1)["result"]
+        self.save()
+        result = viewer.build(self.e,self.t)
+        a,b,c = result["frames"]
+        self.assertIsNone(b["nav"])
+        self.assertIn("navigation_status",b["missing"])
+        self.assertIsNone(c["source"])
+        self.assertNotIn([2,"重接整路"],result["marks"])
+        self.track.pop(1)
+        self.save()
+        self.assertNotIn([1,"重接整路"],viewer.build(self.e,self.t)["marks"])
+
 
 if __name__ == "__main__":
     unittest.main()

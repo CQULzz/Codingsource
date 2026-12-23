@@ -13,6 +13,7 @@ header b{color:#006d5d;font:800 19px system-ui;letter-spacing:.09em;margin-right
 h1,h2,h3,p,figure{margin:0;overflow-wrap:anywhere}.head>div{min-width:0}h1{font-size:clamp(22px,2.3vw,32px);letter-spacing:-.03em}
 h2{font-size:17px;line-height:1.5}h3{font-size:14px;font-weight:550;color:#4d6873}
 .head{margin:15px 0 12px}.head p{color:#466573;font-size:14px}
+#summary{display:flex;flex-wrap:wrap;gap:0 14px}#summary span{white-space:nowrap}
 .controls,.panel{background:white;border:1px solid #cfdddf;border-radius:11px;padding:15px 18px;min-width:0}
 .layout{display:grid;grid-template-columns:minmax(0,1.48fr) minmax(0,1fr);gap:16px;margin:14px 0}
 .right{display:flex;flex-direction:column;gap:14px;min-width:0}.right .panel:last-child{flex:1}
@@ -26,6 +27,7 @@ input{min-width:90px;flex:1;accent-color:#007567;cursor:pointer;margin:0}
 #now{font-size:14px;font-weight:600;color:#224956}#stamp{color:#55727e;font-size:13px;overflow-wrap:anywhere}
 #events{display:flex;flex-wrap:wrap;gap:6px;max-height:95px;overflow:auto;margin-top:9px}
 #events button,.jump{padding:4px 9px;font-size:13px;border-color:transparent;color:#145b55;background:#eaf4f1}
+#events button.stage{color:#83460c;background:#fff2d9;border-color:#ebc995}
 #events button[aria-current=true]{color:#fff;background:#275769}
 #events .warn,.warn{color:#923d20;background:#fff0e7}
 #events button:hover,.jump:hover{border-color:#22836e}
@@ -34,11 +36,16 @@ canvas{display:block;width:100%;height:100%}.plot{height:clamp(318px,44vh,505px)
 .legend i{display:inline-block;width:21px;height:0;border-top:4px solid #00796d;border-radius:1px}
 .legend .rev{border-top:3px dashed #bc5a20}.legend .prior{border-top:2px dashed #ad7939}.legend .goal{width:10px;height:10px;border:2px solid #8456a4;transform:rotate(45deg)}
 .legend .nose{width:0;height:0;border:6px solid transparent;border-left:12px solid #da4726;border-right:0}
+.legend .hub{width:14px;height:14px;border-radius:50%;border:3px solid #ae5b00}
+[hidden]{display:none!important}
+#route{font-size:14px;font-weight:600;padding:6px 10px;color:#124f53;background:#e7f5f2;border-radius:5px;margin-top:9px;overflow-wrap:anywhere}
+#route.local{color:#774509;background:#fff3da}
+#met{font-size:13px;color:#0a6459;font-weight:600}
 #pose{font-size:14px;margin-top:11px;border-top:1px solid #e2eaea;padding-top:10px;overflow-wrap:anywhere;color:#355565}
 .big{font-size:22px;letter-spacing:-.02em;line-height:1.4;font-weight:650;color:#00695c}
 #decision,#action{font-size:17px;font-weight:650;margin:5px 0 3px;overflow-wrap:anywhere}
 #plan,#target,#origin,#gaps,#areaNote,#controlNote,#plotnote,.small,footer{font-size:13px;color:#496774;overflow-wrap:anywhere}
-#target{margin-top:6px}.rule{margin:12px 0;border-top:1px solid #dce7e7}
+#target{margin-top:6px;white-space:pre-line}.rule{margin:12px 0;border-top:1px solid #dce7e7}
 #source{display:none;margin-top:8px}#source.show{display:inline-block}
 #gaps{margin-top:8px;padding:7px 10px;border-radius:5px;background:#f1f5f5}#gaps.hot{background:#fff1e8;color:#8d3e20}
 #plotnote{margin:4px 0 0}details{border-top:1px solid #cddadd;padding:12px 0}summary{cursor:pointer;font-weight:600}
@@ -50,7 +57,7 @@ details p{font-size:14px;color:#425c68;max-width:88em;margin:8px 0;overflow-wrap
 .controls,.panel{padding:12px}.layout,.right{grid-template-columns:1fr;gap:10px;margin:10px 0}.right{margin:0}
 .buttons{gap:4px}.buttons button{font-size:13px;padding:5px 9px}.tabs button{font-size:13px;padding:4px 9px}
 .bar input{order:initial;flex-basis:100%}#time{font-size:13px}#time b{font-size:16px}.plot{height:281px}.legend{font-size:12px;gap:5px 12px}
-#events{max-height:80px;gap:5px;margin-top:7px}#events button{font-size:12px;padding:4px 6px}
+#events{max-height:155px;gap:5px;margin-top:7px}#events button{font-size:12px;padding:4px 6px}
 #events:after{content:"";display:block;width:1px}.curve{height:126px}
 h2{font-size:16px}#pose{font-size:13px}.big{font-size:20px}}
 </style></head>
@@ -67,7 +74,8 @@ h2{font-size:16px}#pose{font-size:13px}.big{font-size:20px}}
 <section class="panel">
 <div class="row"><h2>实体轨迹 <small>· XY / m</small></h2><div class="tabs"><button id="fit" aria-pressed="true">全景</button><button id="zoom" aria-pressed="false">跟车</button></div></div>
 <div class="plot"><canvas id="map" role="img" aria-label="截至当前时刻的等比例世界轨迹"></canvas></div>
-<div class="legend"><span><i></i>前行</span><span><i class="rev"></i>倒行</span><span><i class="nose"></i>车头</span><span><i class="goal"></i>本帧目标</span><span id="prior"><i class="prior"></i>3 m 固定先验</span></div>
+<div class="legend"><span><i></i>前行</span><span><i class="rev"></i>倒行</span><span><i class="nose"></i>车头</span><span id="goalKey"><i class="goal"></i><span id="goalName"></span></span><span id="localKey"><i class="hub"></i>局部站</span><span id="prior"><i class="prior"></i>3 m 固定先验</span></div>
+<div id="route" hidden></div>
 <div id="pose"></div><p id="plotnote"></p>
 </section>
 <div class="right">
@@ -79,7 +87,7 @@ h2{font-size:16px}#pose{font-size:13px}.big{font-size:20px}}
 <section class="panel" aria-live="polite">
 <h3>本帧规划</h3><p id="decision"></p><p id="plan"></p><p id="target"></p>
 <div class="rule"></div>
-<h3>本帧收到的上一步回读</h3><p id="action"></p><p id="origin"></p><p id="controlNote"></p>
+<h3>本帧收到的上一步回读</h3><p id="action"></p><p id="met"></p><p id="origin"></p><p id="controlNote"></p>
 <button id="source" class="jump">查看来源</button><div id="gaps"></div>
 </section>
 </div></div>
@@ -87,7 +95,8 @@ h2{font-size:16px}#pose{font-size:13px}.big{font-size:20px}}
 <details><summary>读图方法和输入依据</summary>
 <p>每帧位置与航向来自 Gazebo 实体回读。时间从第一条实体回读算起，原始头戳单列。车框取 0.93 × 0.70 m，红箭头为车头示意。固定先验以世界原点为圆心，不计入实测。“车框在圈外”只标首次记录到矩形整体离圈的位置，不代表规划余量或道路安全。跟车视图可能裁去远处的目标和先验边界。</p>
 <p>彩线仅连接相邻的 0.1 秒实体位置。累计路程取相邻实姿的平面距离，倒行按负平移指令区分。控制量属于刚结束的间隔。本帧规划属于新的决策，未把计划连成实走。执行状态“段末”只说明一个局部段结束。终姿以状态中的 at_final_goal 为据，不单独判定整场验收。</p>
-<p>面积来自同戳 navigation_status.measured_m2，缺项断开。目标取同戳 target，若有不同的最终目标则另列。record 只存路径的摘要，未保存点云或地形格坐标。本页不画虚构的路径或地图，不补缺失摘要。全程事件可跳转，曲线、轨迹和当前读数仅显示截至选中时刻的记录。</p>
+<p>紫色菱形是与规划状态一致的同戳 /goal。琥珀色圆环是本帧获准的局部站，编号按记录中首次出现或换站的顺序排列。局部站来自 intermediate_target，须与同戳 planned_end 和 Path 终点的 XY、航向一致。整路也要核对 Path 末姿与最终目标。姿态对齐按平面距离不超过 0.00001 m、航向差不超过 0.00001 rad 标示。位置相同仍可能有转向，姿态对齐也不表示已经停稳。</p>
+<p>面积来自同戳 navigation_status.measured_m2，缺项断开。record 只存路径摘要，未保存完整路点、点云或地形格坐标。轨迹和曲线只画至当前时刻，整场统计和跳转事件单列。</p>
 <p>本工具不验收任务。需要认证时请另用 check_mission.py 核对原档。建议只打开由自己信任的源码生成的页面。</p>
 <p>事件文件 SHA-256　<code id="eventHash"></code><br>轨迹文件 SHA-256　<code id="traceHash"></code></p>
 </details>
@@ -109,8 +118,10 @@ const missing=frames.map((f,i)=>i).filter(i=>(!frames[i].tail&&frames[i].missing
 const missingText=f=>[f.missing.length?'缺 '+f.missing.map(k=>data.topics[k]).join('、')+' 摘要':'',...f.warnings].filter(Boolean).join(' · ');
 const fullTitle=scene+' · '+task;
 text('title',fullTitle);document.title=fullTitle+' · Scout 仿真复盘';
-const finish=last.still?'　末尾静止 '+last.still+' 拍':last.command&&!last.gap?'　末拍仍有运动':'';
-text('summary','全程 '+frames.length+' 次回读　实驶 '+fmt(last.distance)+' m　倒行 '+fmt(last.reverse)+' m'+finish);
+const finish=last.still?'末尾静止 '+last.still+' 拍':last.command&&!last.gap?'末拍仍有运动':'';
+for(const part of ['全程 '+frames.length+' 次回读','实驶 '+fmt(last.distance)+' m','倒行 '+fmt(last.reverse)+' m',finish].filter(Boolean)){
+ const s=document.createElement('span');s.textContent=part;$('summary').append(s);
+}
 text('total','/ '+sec(last));$('slider').max=end;
 text('eventHash',data.hashes.events);text('traceHash',data.hashes.trajectory);
 const order=new Map();
@@ -118,7 +129,8 @@ for(const [i,name] of data.marks){if(!order.has(i))order.set(i,[]);order.get(i).
 for(const i of missing){if(!order.has(i))order.set(i,[]);order.get(i).push(frames[i].warnings.length?'需核对':'摘要缺项')}
 function jump(parent,i,name,warn){
  const b=document.createElement('button');b.type='button';b.textContent=name;b.dataset.idx=i;
- if(warn)b.className='warn';if(parent==='issues')b.classList.add('jump');
+ if(warn)b.className='warn';else if(parent==='events'&&/局部站|重接整路/.test(name))b.className='stage';
+ if(parent==='issues')b.classList.add('jump');
  b.onclick=()=>{select(i);if(parent==='issues')$('slider').scrollIntoView({block:'center'})};
  $(parent).append(b);
 }
@@ -153,12 +165,13 @@ function map(f){
  const [q,w,h]=canvas('map'),l=36,r=w-18,t=18,b=h-28,tw=r-l,th=b-t;
  const [cx,cy,yaw]=f.pose;let minx=cx-.7,maxx=cx+.7,miny=cy-.7,maxy=cy+.7;
  const take=(x,y)=>{minx=Math.min(minx,x);maxx=Math.max(maxx,x);miny=Math.min(miny,y);maxy=Math.max(maxy,y)};
- const goal=f.nav?.target;
+ const goal=f.nav?.published,local=f.nav?.local;
  if(close){take(cx-1.45,cy-1.45);take(cx+1.45,cy+1.45)}
  else{
   for(let j=0;j<=cursor;j++)take(...frames[j].pose);
   if(data.prior){take(-3,-3);take(3,3)}
   if(goal)take(...goal);
+  if(local)take(...local);
  }
  const scale=Math.min((tw-22)/(maxx-minx),(th-22)/(maxy-miny)), ox=(l+r)/2-(minx+maxx)*scale/2,oy=(t+b)/2+(miny+maxy)*scale/2;
  const X=x=>ox+x*scale,Y=y=>oy-y*scale,pt=p=>[X(p[0]),Y(p[1])];
@@ -166,9 +179,13 @@ function map(f){
  q.fillStyle='#f7fbfb';q.fillRect(l,t,tw,th);
  const inc=tickStep(Math.max(39,tw/11)/scale);
  q.fillStyle='#47636e';q.textAlign='center';
+ const axisStart=r-q.measureText('+X').width;let axisGap=tw;
  for(let j=Math.ceil((l-ox)/scale/inc),k=0;j<=(r-ox)/scale/inc&&k<80;j++,k++){
-  const x=X(j*inc);stroke(q,[[x,t],[x,b]],j?'#dfebeb':'#b3cacc');if(x<r-21&&x>l+5)q.fillText(+((j*inc).toFixed(2)),x,b+14);
+  const x=X(j*inc),tick=String(+((j*inc).toFixed(2))),half=q.measureText(tick).width/2;
+  stroke(q,[[x,t],[x,b]],j?'#dfebeb':'#b3cacc');
+  if(x+half<=axisStart-12&&x-half>=l){q.fillText(tick,x,b+14);axisGap=axisStart-x-half}
  }
+ $('map').dataset.axisGap=axisGap;
  q.textAlign='right';q.fillText('+X',r,b+14);q.fillText('+Y',l-7,t-5);
  for(let j=Math.ceil((oy-b)/scale/inc),k=0;j<=(oy-t)/scale/inc&&k<80;j++,k++){
   const y=Y(j*inc);stroke(q,[[l,y],[r,y]],j?'#dfebeb':'#b3cacc');if(y>t+12&&y<b-5)q.fillText(+((j*inc).toFixed(2)),l-7,y);
@@ -202,8 +219,31 @@ function map(f){
    stroke(q,diamond,'#fff',5);stroke(q,diamond,'#8456a4',2.8);
   }
  }
+ let localOutside=false;
+ if(local){
+  const [x,y]=pt(local);
+  localOutside=x<l+10||x>r-10||y<t+10||y>b-10;
+  if(!localOutside){
+   const ring=(color,width)=>{q.beginPath();q.arc(x,y,8,0,2*Math.PI);q.lineWidth=width;q.strokeStyle=color;q.stroke()};
+   ring('#fff',5);ring('#ae5b00',2.8);
+   const msg='局部站 '+f.nav.station;
+   q.font='bold 13px system-ui,sans-serif';q.textAlign='center';
+   const box=q.measureText(msg).width+16;
+   const side=x>at[0]?1:-1,dx=Math.min(r-box/2-3,Math.max(l+box/2+3,x+side*(close?0:26)));
+   // Keep the tag beyond the body even when the vehicle is rotating at the station.
+   const clearance=Math.hypot(a,c)+18,below=Math.max(y+42,at[1]+clearance),above=Math.min(y-42,at[1]-clearance);
+   const dy=below<=b-14?below:above>=t+14?above:y+42<=b-14?y+42:y-42;
+   stroke(q,[[x,y+Math.sign(dy-y)*9],[dx,dy]],'#915000',1.3);
+   q.fillStyle='#874704';q.fillRect(dx-box/2,dy-11,box,22);q.fillStyle='white';q.fillText(msg,dx,dy);
+  }
+ }
  q.restore();
- text('plotnote',outside?'当前目标在跟车窗口外，可切回全景。':'白色圆点标首个实姿。'+(f.reverse>0?'去返重合处以橙色虚线标倒行。':'坐标向右为 +X，向上为 +Y。'));
+ $('map').dataset.station=local&&!localOutside?f.nav.station:'';
+ $('map').dataset.goal=goal&&!outside?'visible':outside?'outside':'';
+ $('goalKey').hidden=!goal;$('localKey').hidden=!local;
+ const goalName=f.nav?.final?'最终目标':'本帧目标';text('goalName',goalName);
+ const away=[outside?goalName:'',localOutside?'局部站':''].filter(Boolean);
+ text('plotnote',away.length?away.join('、')+'在跟车窗口外，可切回全景。':'白色圆点标首个实姿。'+(f.reverse>0?'去返重合处以橙色虚线标倒行。':'坐标向右为 +X，向上为 +Y。'));
  $('prior').hidden=!data.prior;
 }
 function chart(f){
@@ -237,18 +277,27 @@ function draw(){
  for(const [id,disabled] of [['first',cursor===0],['prev',cursor===0],['last',cursor===end],['next',cursor===end]])$(id).disabled=disabled;
  document.querySelectorAll('#events button').forEach(b=>b.setAttribute('aria-current',String(+b.dataset.idx===cursor)));
  text('pose','车心 '+xy(f.pose)+'　车头 '+fmt(f.pose[2]*180/Math.PI,1)+'°　已驶 '+fmt(f.distance,3)+' m');
- text('decision',n?phase(n.phase)+' · '+(n.arrived?'终姿达标':n.ok===true?'已核准':n.ok===false?'未核准':'无判定'):(f.tail?'末帧仅有回读':'缺少同戳规划摘要'));
+ const scope=n?.local?'局部站 '+n.station:n?.resumed?'重接整路':n?.fullRoute?'整路':'';
+ const stage=n?.local?(n.localAligned?'姿态对齐':n.localXY?'车心已到，仍需转向':'局部计划'):'';
+ const line=n?.local?scope+'　'+xy(n.local)+'　'+fmt(n.local[2]*180/Math.PI,1)+'° · '+stage:n?.resumed?'已重接整路，当前计划直至最终目标。':'';
+ text('route',line);$('route').hidden=!line;$('route').classList.toggle('local',!!n?.local);
+ text('decision',n?[phase(n.phase),scope,n.arrived?'终姿达标':n.ok===true?'已核准':n.ok===false?'未核准':'无判定'].filter(Boolean).join(' · '):(f.tail?'末帧仅有回读':'缺少同戳规划摘要'));
  const verdict=n?[n.status,n.path_poses!=null?n.path_poses+' 姿':'',n.path_m!=null&&n.path_poses?fmt(n.path_m,3)+' m':'',
   n.swept_prior_cells!=null&&n.ok?'计划仅先验 '+n.swept_prior_cells+' 格':'',n.switch?'返航触发 '+fmt(n.elapsed,1)+' s':''].filter(Boolean).join(' · '):'本帧目标、路径与面积留空。';
  text('plan',verdict);
- const target=n?.target;let detail=target?'本帧目标 '+xy(target)+'　'+fmt(target[2]*180/Math.PI,1)+'°':n?'本帧无目标坐标':'';
+ const target=n?.target;
+ const goalLabel=n?.published?(n.final?'最终目标 /goal':'本帧目标 /goal'):'状态目标';
+ let detail=target?goalLabel+' '+xy(target)+'　'+fmt(target[2]*180/Math.PI,1)+'°':n?'本帧无目标坐标':'';
  if(n?.final&&(!target||n.final.some((v,j)=>Math.abs(v-target[j])>1e-6)))detail+='　最终目标 '+xy(n.final);
+ if(n?.local)detail+='\n'+(n.localSource==='measured_hub'?'实测枢纽':'局部站')+' '+xy(n.local)+'　'+fmt(n.local[2]*180/Math.PI,1)+'°';
  text('target',detail);
  const [d,a]=f.command||[],state=({tracking:'跟踪',reached:'段末',idle:'待命',stopped:'停发',rejected:'拒发',fault:'故障'})[f.state]||f.state;
  const action=!f.command?'初始实姿，无上一步':d==null||a==null?'指令记录不完整':(Math.abs(d)>1e-8?(d<0?'倒行 ':'前进 ')+fmt(Math.abs(d),3)+' m':'')+
     (Math.abs(a)>1e-8?(a>0?' 左转 ':' 右转 ')+fmt(Math.abs(a)*180/Math.PI,2)+'°':'')||'静止指令';
  text('action',action+(state?' · '+state:''));
- text('origin',s?'来自 v'+s.nav.version+'（'+sec(s)+'）　'+phase(s.nav.phase)+(s.nav.target?'，目标 '+xy(s.nav.target):'')+(s.nav.ok===false?'，未核准':''):cursor?'控制来源未完整配对':'尚未收到上一拍的动作。');
+ text('met',f.metStation?'局部站 '+f.metStation+' 的车心和航向已对齐。':'');
+ const from=s?.nav.local?'，局部站 '+s.nav.station+' '+xy(s.nav.local):s?.nav.target?'，目标 '+xy(s.nav.target):'';
+ text('origin',s?'来自 v'+s.nav.version+'（'+sec(s)+'）　'+phase(s.nav.phase)+from+(s.nav.ok===false?'，未核准':''):cursor?'控制来源未完整配对':'尚未收到上一拍的动作。');
  text('controlNote',cursor?'签收戳 '+(f.ack||'—')+'　计划戳 '+(f.plan||'—')+' ns':'');
  $('source').classList.toggle('show',!!s);text('source',s?'回看 v'+s.nav.version+' 来源':'查看来源');
  const gaps=missingText(f);text('gaps',gaps||'本帧所需的旁录摘要均在。');$('gaps').classList.toggle('hot',!!gaps&&!f.tail);

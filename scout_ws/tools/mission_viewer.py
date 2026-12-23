@@ -30,6 +30,69 @@ def triple(a):
     return list(a[:3]) if isinstance(a, list) and len(a) >= 3 and all(map(number, a[:3])) else None
 
 
+def same_pose(p, q):
+    """Compare map XY and wrapped yaw. Status and ROS pose summaries use different layouts."""
+    return bool(p and q and math.dist(p[:2], q[:2]) <= 1e-5 and
+                abs(math.remainder(p[2]-q[2], math.tau)) <= 1e-5)
+
+
+def map_pose(message, xyz_key, yaw_key):
+    if not message or message.get("frame") != "map":
+        return None
+    xyz, yaw = triple(message.get(xyz_key)), message.get(yaw_key)
+    return [*xyz[:2], yaw] if xyz and number(yaw) else None
+
+
+def route_evidence(nav, n, path, goal, warnings):
+    """Only the same-stamp status, /goal and Path may identify an approved endpoint."""
+    if not nav:
+        return
+    published = map_pose(goal, "xyz", "yaw")
+    if goal and n["target"]:
+        if same_pose(published, n["target"]):
+            n["published"] = published
+        else:
+            warnings.append("发布目标与规划姿态未对齐，未标目标")
+    local = nav.get("intermediate_target")
+    prefix = nav.get("intermediate") is True or local is not None or n["status"] == "verified_prefix"
+    if not prefix and (n["arrived"] or nav.get("intermediate") is not False or
+                       n["status"] not in ("verified", "revalidated")):
+        return
+    stamp = nav["stamp_ns"]
+    endpoint = triple(local) if prefix else n["final"]
+    reason = ""
+    if (n["ok"] is not True or nav.get("intermediate") is not prefix or
+            n["status"] not in ("verified_prefix" if prefix else "verified", "revalidated") or
+            (n["status"] == "revalidated" and nav.get("revalidated") is not True) or n["arrived"] or
+            any(not integer(nav.get(k)) or nav[k] != stamp for k in ("map_ns", "plan_ns")) or
+            not same_pose(endpoint, triple(nav.get("planned_end")))):
+        reason = "状态、图戳或计划末姿不一致"
+    elif not same_pose(n.get("published"), n["final"]):
+        reason = "缺同戳且一致的 /goal 与最终目标"
+    elif (not path or not integer(path.get("poses")) or path["poses"] < 1 or
+          not integer(nav.get("path_poses")) or path["poses"] != nav["path_poses"] or
+          not number(path.get("length_xy_m")) or path["length_xy_m"] < 0 or
+          "path_m" not in n or abs(path["length_xy_m"] - n["path_m"]) > 1e-5):
+        reason = "Path 摘要缺失或姿数、长度不符"
+    elif not same_pose(map_pose(path, "start", "start_yaw"), triple(nav.get("measured_pose"))):
+        reason = "Path 起姿与当前实姿未对齐"
+    elif not same_pose(map_pose(path, "end", "end_yaw"), endpoint):
+        reason = "Path 末姿与规划终点未对齐"
+    elif (math.dist(path["start"][:2], endpoint[:2]) > path["length_xy_m"] + 1e-5 or
+          (path["poses"] == 1 and not same_pose(nav["measured_pose"], endpoint))):
+        reason = "Path 长度或姿数无法到达所记末姿"
+    if reason:
+        warnings.append(reason + ("，未标局部站" if prefix else "，未标整路"))
+        return
+    if prefix:
+        n["local"] = endpoint
+        n["localSource"] = string(nav.get("prefix_source"))
+        n["localXY"] = math.dist(endpoint[:2], nav["measured_pose"][:2]) <= 1e-5
+        n["localAligned"] = same_pose(endpoint, nav["measured_pose"])
+    else:
+        n["fullRoute"] = True
+
+
 def string(x):
     return x[:160] if isinstance(x, str) else ""
 
@@ -196,16 +259,14 @@ def build(events, trajectory):
             receipt = row.get("source_status")
             if isinstance(receipt, dict) and (receipt.get("version") != src or receipt.get("stamp_ns") != ack or
                     (linked and any(receipt.get(k) != last_nav.get(k) for k in
-                                  ("status", "ok", "target", "path_poses", "measured_m2")))):
+                                  ("status", "ok", "target", "path_poses", "measured_m2",
+                                   "intermediate", "intermediate_target", "planned_end", "final_goal")))):
                 warnings.append("执行侧签收与规划摘要不符")
                 source = None
         path = group.get("path")
         if path and nav and path.get("poses") != nav.get("path_poses"):
             warnings.append("局部路径姿态数与规划摘要不符")
-        goal = group.get("goal")
-        if goal and n.get("target") and triple(goal.get("xyz")):
-            if math.dist(goal["xyz"][:2], n["target"][:2]) > 1e-5:
-                warnings.append("发布目标与规划目标不同")
+        route_evidence(nav, n, path, group.get("goal"), warnings)
         missing = [k for k in TOPICS if not group.get(k) and (k != "goal" or n.get("target"))]
         f = dict(stamp=str(time), seconds=(time-int(frames[0]["stamp"]))/1e9 if frames else 0,
                  pose=pose, nav=n or None, missing=missing, warnings=warnings,
@@ -231,6 +292,20 @@ def build(events, trajectory):
                 mark("车框在圈外")
                 known["outside"] = True
         if n:
+            prev = (frames[index-1]["nav"] or {}) if index and not gap else {}
+            if n.get("local"):
+                if not same_pose(n["local"], known.get("local")):
+                    known["station"] = known.get("station", 0) + 1
+                known["local"] = n["local"]
+                n["station"] = known["station"]
+                if not same_pose(n["local"], prev.get("local")):
+                    mark("局部站 " + str(n["station"]))
+            if prev.get("local") and n.get("fullRoute") and same_pose(n["final"], prev["final"]):
+                n["resumed"] = True
+                mark("重接整路")
+            if (source is not None and prev.get("local") and same_pose(pose, prev["local"])
+                    and not same_pose(frames[source]["pose"], prev["local"])):
+                f["metStation"] = prev["station"]
             if n["switch"]:
                 mark("定时返航")
             elif n["newDecision"]:
