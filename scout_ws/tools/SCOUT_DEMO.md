@@ -4,7 +4,7 @@
 
 首页只读展示已归档试验。Git 克隆不含 `evidence/` 目录，离线页需本机证据文件。要直接启动 ROS 2，按下文准备依赖与终端环境即可。
 
-看历史结果可直接打开[隧道六法闭环](../evidence/visual/tunnel193_six/guide.html)、[室内 39 秒导航与探索交叉对照](../evidence/visual/cross391_prep/README.md)和[隧道 120 秒恢复记录](../evidence/exploration/longest_results_01/RESULTS.md)。恢复组多倒行 6.72 米，只增加 2 个实测格。两份真实包另作[固定轨迹三法比较](../README.md#两份实录的同预算规划比较)。原车未执行对照路线。
+看历史结果可直接打开[隧道六法闭环](../evidence/visual/tunnel193_six/guide.html)、[室内 39 秒导航与探索交叉对照](../evidence/visual/cross391_prep/README.md)和[隧道 120 秒恢复记录](../evidence/exploration/longest_results_01/RESULTS.md)，另有[两张大图及离线工具](inspect_scout/closed_runs/LONGEST.md)。恢复组多倒行 6.72 米，只增加 2 个实测格。两份真实包另作[固定轨迹三法比较](../README.md#两份实录的同预算规划比较)。原车未执行对照路线。
 
 先在图形终端进入本机 `scout_ws`。新环境先按[依赖与构建](../README.md#安装与重建)准备模型、实录、CUDA 与场景。一次只运行一个任务，退出时在启动终端按 Ctrl+C，等全部子节点退出。以下命令使用主安装。实录和返航结果取自之前独立安装的实跑。当前主装又更新了路网与扫体计算，尚未重跑这些闭环。
 
@@ -14,6 +14,26 @@ source /opt/ros/humble/setup.bash
 source install/local_setup.bash
 export ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 ```
+
+## 从统一入口选择任务
+
+先检查本次任务。将 `check_only:=true` 加到其他模式也可以预检。该命令只解析启动选项、检查 HT 主权重路径及对应输入。它不会运行模型、节点、物理或控制器。另用[感知预检](../src/scout_perception/README.md#在新目录部署)检查外置文件和库路径。
+
+```bash
+ros2 launch scout_bringup scout.launch.py --show-args
+ros2 launch scout_bringup scout.launch.py check_only:=true recording:=october
+```
+
+正式运行时，选择下面一条。默认回放无控制。域 77 的两个任务和域 79 的 Garage 只控制仿真实体。Garage 需要独立构建，详见[依赖说明](../src/scout_sim/README.md#garage-的独立依赖)。
+
+```bash
+ros2 launch scout_bringup scout.launch.py mode:=replay recording:=october
+ros2 launch scout_bringup scout.launch.py mode:=navigation scene:=indoor goal:=3.2,0,0
+ros2 launch scout_bringup scout.launch.py mode:=exploration scene:=tunnel policy:=pair
+ros2 launch scout_bringup scout.launch.py mode:=garage grade:=turn
+```
+
+原四个专用入口也保留。下方示例沿用原命令。可将 `replay.launch.py` 替换为 `scout.launch.py mode:=replay`，导航和探索同理。Garage 内部任务改用 `garage_mode` 指定。
 
 ## 看真实点云和同帧换点
 
@@ -27,7 +47,13 @@ ros2 launch scout_bringup replay.launch.py recording:=october goal:=auto_reselec
 ROS_DOMAIN_ID=85 ros2 service call /scout/next_frame std_srvs/srv/Trigger '{}'
 ```
 
-第 23 帧旧目标支撑不足，同帧换点。第 24 帧搜索超预算，原路线消失。第 31 帧解除自动锁定。第 41、43 帧已用本机 /goal_pose 话题验证同图重算，鼠标拖动尚未完成独立验证。可在 RViz 用 **2D Goal Pose** 点拖指定位置与朝向。首次人工换点会结束自动选点。见[原始图与复算](../evidence/replay/view85_01/README.md)。
+第 23 帧旧目标支撑不足，同帧换点。第 24 帧搜索超预算，原路线消失。第 31 帧解除自动锁定。[较早的第 41、43 帧](../evidence/replay/view85_01/README.md)通过本机话题 `/goal_pose` 验证同图重算。启动说明页中的验证范围止于这次话题试验。
+
+**手动操作时**，停在第 41 帧，选择 RViz 的 **2D Goal Pose**。用左键按住目标位置，拖出车头朝向再松开。查看面板是否从“初算”变成“重算 1”，确认图戳不变，金色箭头移到新目标。首次人工换点会关闭自动选点。若新路线未通过，白线会清空。紫色实录轨迹不随目标变化。
+
+[12 月 23 日的原生点拖](../evidence/replay/private_release_08/review_01/README.md)使用旧独立安装和已存的 41 组 HT 与里程。[换点前](/mnt/data/scout_research_20261219/review02_private_goal_08/before.png)自动目标约 (−0.96, −5.76) 米，白线长 1.10 米。[换点后](/mnt/data/scout_research_20261219/review02_private_goal_08/after.png)目标约 (−0.64, −5.60) 米，终姿连接被地图否决。原生接管通过，未得到新路线。此前[等待超时](../evidence/replay/private_release_07/timeout_01/README.md)的场次没有输入。
+
+[第 09 次点拖](../evidence/visual/goal09/index.html)使用主安装和同一批已存 HT、里程。新点约 (−0.57813, −5.57411) 米，重算核准 17 姿、0.67911 米。两次目标不同，均未执行。见[轨迹和路径逐点复核](../evidence/replay/private_release_09/review_01/README.md)。[返航实屏](../evidence/visual/rviz_03/index.html)可对照同一时刻的跟车与总览。另见[室内单目标 888 帧总图](../evidence/visual/short26/overview.png)及[失败复核](../evidence/visual/short26/README.md)，车未到指定闸区。
 
 ## 看仿真探索与返航
 
@@ -62,12 +88,16 @@ RViz 的 **Goal** 显示当前目标，浅紫点标出计划扫体中的纯先�
 
 ### 比较返航前后的地图
 
+[打开两场返航的同帧实屏对照页](../evidence/visual/rviz_03/index.html)，可并排查看跟车与全图，另有十月点拖前后的截图。
+
 | 归档 | 开始返航 | 后续状态 |
 |---|---|---|
 | 室内默认档 | [第 301 版](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_indoor_v301.png)的计划长 11.00 米，实测覆盖 94.63 平方米 | [第 380 版](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_indoor_v380.png)撤销两条边，无连接候选，白色计划线清空 |
 | 隧道默认档 | [第 301 版](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_tunnel_v301.png)的计划长 8.16 米，实测覆盖 104.07 平方米 | [第 515 版](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_tunnel_v515.png)车身回到初姿，实测覆盖 104.32 平方米 |
 
 以上四张总览取自 [第二次归档显示](../evidence/replay/private_overview_release_02/diagnosis_01/README.md)，每张有独立的 RViz 窗口。该批跟车视图在室内第 301 版的 38 处可检轨迹坐标都与白线重合，无法单独辨认紫线。首批的[空白、旧页和混层问题](../evidence/replay/private_release_05/overview01_diagnosis_02/README.md)另行保留。归档查看没有重新推理或驱动车辆。
+
+[第三批的四张跟车原屏和对应总览](../evidence/replay/private_overview_release_03/review_01/README.md)逐一列出相同版本。只有归档跟车配置中的紫线宽度从 0.04 米增加至 0.13 米，原阈值不变。室内第 301 版的 38 个可见轨迹采样位置现在全部能辨认出紫线与白黄线。完整路线要在总览看。
 
 ### 按变化更新路网
 

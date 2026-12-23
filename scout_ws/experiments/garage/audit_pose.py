@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import runpy
 import sys
@@ -25,8 +26,9 @@ WHEELS, TOL = _sweep['WHEELS'], _sweep['GROUND_TOL']
 triangle_box, ground = _sweep['triangle_box'], _sweep['ground']
 RADIUS = float(np.linalg.norm(np.r_[HALF, TOP]))
 STEP = _sweep['STEP']
-GARAGE = Path('/mnt/data/lzz/Scout_project/home/lzz/TARE_maps/CMU_AEDE/'
-              'src/vehicle_simulator/mesh/garage/meshes/garage.dae')
+ARCHIVE_ROOT = Path(os.getenv('SCOUT_ARCHIVE') or os.getenv('SCOUT_ASSETS') or
+                    os.getenv('SCOUT_DATA_ROOT') or '/mnt/data/lzz/Scout_project/home/lzz').expanduser().resolve()
+GARAGE = ARCHIVE_ROOT / 'TARE_maps/CMU_AEDE/src/vehicle_simulator/mesh/garage/meshes/garage.dae'
 GARAGE_HASH = '06c6686758fbf31cffdf952ae34b4757ba0230bdca1cfbbfa252a9f3b6ab2b4e'
 TICK = 100_000_000
 

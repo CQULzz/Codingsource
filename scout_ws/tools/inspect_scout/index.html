@@ -59,7 +59,10 @@ figcaption{margin-top:10px;padding:10px 2px 0;border-top:1px solid #e3eceb;gap:2
 .other-title{gap:15px;margin-bottom:17px}h2{font-size:19px;line-height:1.4;font-weight:650}
 #hint{font-size:14px;color:var(--muted);max-width:75%}
 #more,.six-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
-#six[hidden]{display:none}
+#six[hidden],#goal09[hidden]{display:none}
+#goal09{display:flex;flex-wrap:wrap;gap:3px 12px;margin:15px 0 0;align-items:center;color:var(--green);font-size:15px;line-height:1.6}
+#goal09 span{color:var(--muted);font-size:13px}
+#goal09:hover b{text-decoration:underline;text-underline-offset:4px}
 #six .other-title p{font-size:14px;color:var(--muted)}
 #six .timing{margin:18px 0 0;padding:10px 15px;border-left:3px solid var(--green);background:var(--mist);color:#284d4c;font-size:14px}
 #six .timing strong{font-weight:650}
@@ -105,6 +108,7 @@ figcaption{margin-top:10px;padding:10px 2px 0;border-top:1px solid #e3eceb;gap:2
 <a class="btn" id="open" href="tunnel_main_viewer.html"><span>打开逐帧回放</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
 <a class="btn" id="figure" href="tunnel_main_01.png">查看完整图</a>
 </div>
+<a id="goal09" href="goal09/index.html" hidden><b>RViz 原生点拖对照 ↗</b><span>v41 同帧换点 · 一次核准，一次拒发</span></a>
 </div>
 <figure>
 <div class="figure-top"><span id="chart">隧道中的实际轨迹</span><span id="scale">世界坐标 · m</span></div>
@@ -187,6 +191,7 @@ function draw(){
  const key=Object.hasOwn(topics,location.hash.slice(1))?location.hash.slice(1):'paths';
  const d=topics[key];
  $('six').hidden=key!=='paths';
+ $('goal09').hidden=key!=='replay';
  $('launch').href='launch_guide.html#'+key;
  nav.forEach(a=>{if(a.hash==='#'+key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  for(const [id,t] of Object.entries({kind:'归档 · '+d.kind,source:d.source,headline:d.title,summary:d.text,chart:d.chart,scale:d.scale,legend:d.legend,hint:d.hint}))$(id).textContent=t;

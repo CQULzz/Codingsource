@@ -1,5 +1,36 @@
 # Scout GPU 感知
 
+## 在新目录部署
+
+构建只需 ROS 2 Humble 和 ament_python 工具链。运行需要另备两份原始权重、GPU 环境和对应模式的数据。权重、录制和运行库均不随此包分发。
+
+从 `scout_ws` 执行下列示例。如果仓库只含该工作空间，另取 [Codingsource 148492c](https://github.com/CQULzz/Codingsource/tree/148492cf03e90329860222953e7e7b20821829c6/source/home/lzz) 的 `source/home/lzz` 作为 `SCOUT_ASSETS`。其中 6 份固定源码和仿真标定均已对照，需保持字节和目录结构，包括原文件换行符。建议克隆时使用 `git -c core.autocrlf=false clone`。上游文件清单与逐项散列在 [upstream.py](scout_perception/upstream.py) 的 `PINS`，无需编译旧 ROS 工程。若同仓库已有 `source/home/lzz`，可直接使用示例的第一条路径。
+
+```bash
+export SCOUT_ASSETS="$(realpath ../source/home/lzz)"
+export SCOUT_MAPPER_WEIGHTS=/data/scout/weights.dat
+export SCOUT_GPU_ENV=/opt/scout/py310-venv
+export CUDA_PATH=/usr/local/cuda-12.6
+ht=/data/scout/student_best_epoch_weights.pth
+bag_dir=/data/scout/rosbag2_2026_09_01-16_40_20
+source /opt/ros/humble/setup.bash
+colcon build --packages-select scout_perception
+source install/setup.bash
+python3 -B -m scout_perception.check_assets --source bag --weights "$ht" --bag "$bag_dir"
+ROS_DOMAIN_ID=86 ROS_LOCALHOST_ONLY=1 ros2 launch scout_perception perception.launch.py \
+  source:=bag bag:="$bag_dir" weights:="$ht" max_frames:=48 hold:=false
+```
+
+按本机位置替换 `/data/scout` 和 `/opt/scout/py310-venv`。上述 `export` 在启动前设置，仅对本终端和它的子进程生效。统一入口也使用 `bag:=`、`weights:=` 及相同环境变量。旧 Orin 完整目录仍可按下方原默认值运行。
+
+- `SCOUT_MAPPER_WEIGHTS` 指向高程辅助卷积权重 `weights.dat`，SHA256 为 `465c88d472cf864ec00c8a84e4b605fca864fefa1d9998e68e4533282b924289`。未指定时沿用 `$SCOUT_ASSETS/cmu_mapper_20261110/src/elevation_mapping_cupy_2204/elevation_mapping_cupy/config/core/weights.dat`。HT 主权重由 `weights:=` 指定，仍验证下方原散列。两者不可互换。
+- `SCOUT_GPU_ENV` 可指向 Python 3.10 虚拟环境根或原始 bundle 根。若同时存在，优先采用 `env/lib/python3.10/site-packages`，再取 `lib/python3.10/site-packages`。常规虚拟环境还需确保原生库可由系统加载，必要时把 cuDNN 8 和 cuSPARSELt 的库目录加入 `LD_LIBRARY_PATH`。未更改 GPU 推理或融合算法。
+- 九月回放需要原始 `metadata.yaml` 和单个 SQLite 录制，含激光、ENU 里程和静态 TF。十月路径须保留目录名 `rosbag2_2026_10_28-17_00_43`，另含车辆描述。预检加 `--recording october`，启动加 `recording:=october`，两处都传入十月目录。十月预检默认校验整个数据库，可用 `--metadata-only` 略过大文件散列，实际节点仍验证完整摘要。
+- 仿真只核感知依赖时运行 `python3 -B -m scout_perception.check_assets --source sim --weights "$ht"`。默认额外核验同一高程工程的 `config/core/core_param.yaml`。此模式不读录制，启动整套仿真还需 [scout_sim](../scout_sim/README.md) 的独立资源和工具链。
+- 预检只读文件、SQLite 话题表和 Python 模块或共享库位置。缺失项一起列出并返回非零状态。它不加载 CUDA，不启动 ROS 节点，不检查显卡可用性、二进制兼容性或逐帧配准。独立离线测试可在包根执行 `python3 -m pytest -q test/test_deploy.py`。
+
+## 原始 Orin 环境
+
 在 ROS 2 Humble、Ubuntu 22.04、Python 3.10 的 Jetson AGX Orin 上，从 `scout_ws` 执行以下命令。统一演示入口见工作区 README。独立感知不启动导航或控制。
 
 ```bash

@@ -27,6 +27,16 @@ HERE = Path(__file__).resolve().parent
 SPAWNS = {'slope': (40., 39., 3.17), 'flat': (40., 34., 3.43), 'upper': (40., 39., 6.67)}
 
 
+def default_path(*names, fallback):
+    return next((os.environ[name] for name in names if os.environ.get(name)), fallback)
+
+
+def require_files(source, *paths):
+    missing = [str(path) for path in paths if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing Garage files for {source}: " + ", ".join(missing))
+
+
 def visual_manifest(tree, urdf):
     """Export only the robot's rigid local visuals, never the world or spawn."""
     model = ET.parse(urdf)
@@ -53,6 +63,7 @@ def prepare(context):
         raise RuntimeError('Do not use a remote discovery server in local simulation')
     # Own the lock in the launch process, including when another package
     # includes this file directly. Keep it through shutdown of all children.
+    require_files('experiments/garage/build.sh', HERE / '.build/libgarage_aede.so')
     lock = (HERE / '.build/session.lock').open('a')
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -95,25 +106,27 @@ def make_jobs(context, env):
                GARAGE_PROBE=str(int(mode in ('sample', 'probe'))),
                GARAGE_SAMPLE_FRAMES='3' if mode == 'sample' else cfg('record_frames'), GARAGE_STOP_AT_GOAL=str(int(mode == 'navigation')),
                GARAGE_MAX_FRAMES='3' if mode == 'sample' else cfg('max_frames'))
-    archive = Path(cfg('sim_archive'))
-    root = Path(cfg('sim_workspace')) / 'sim_arm64'
+    archive = Path(cfg('sim_archive')).expanduser().resolve()
+    root = Path(cfg('sim_workspace')).expanduser().resolve() / 'sim_arm64'
+    cuda = Path(env.get('CUDA_ROOT') or '/usr/local/cuda').expanduser().absolute()
     assets = archive / 'Documents/Codex/2026-12-13/a-b-top1-top6-3/work'
     world = assets / 'night_1215/env' / scenario / 'scenario'
     mesh = archive / 'TARE_maps/CMU_AEDE/src/vehicle_simulator/mesh'
-    private = '/scout_sim/run_' + secrets.token_hex(8)
-    run = Path(tempfile.mkdtemp(prefix='scout_gz79_'))
-    atexit.register(shutil.rmtree, run, ignore_errors=True)
-    evidence = cfg('sim_record_dir')
-    if evidence:
-        record = Path(evidence).expanduser().absolute()
-        record.mkdir(parents=True, exist_ok=False)
-        env['SCOUT_SIM_TRACE_DIR'] = str(record)
-    else:
-        record = run
-        env.pop('SCOUT_SIM_TRACE_DIR', None)
-    if int(env['GARAGE_SAMPLE_FRAMES']) < 0 or (int(env['GARAGE_SAMPLE_FRAMES']) and not evidence):
-        raise ValueError('sample requires a new sim_record_dir')
     plugin = HERE / '.build/libgarage_aede.so'
+    gz, deps = root / 'prefix', root / 'sysroot/usr'
+    ros = root / 'ros_overlay/install'
+    dae = mesh / 'garage/meshes/garage.dae'
+    urdf = assets / 'scout_review/scout_urdf/scout_sensor_rack_local.urdf'
+    require_files('sim_workspace / SCOUT_WORK', gz / 'bin/gzserver',
+                  gz / 'share/gazebo-11/models/sun/model.sdf',
+                  ros / 'gazebo_ros/lib/libgazebo_ros_init.so',
+                  ros / 'gazebo_ros/lib/libgazebo_ros_state.so')
+    if env.get('CUDA_ROOT') and not any(p.is_file() for p in (cuda / 'lib64').glob('libcudart.so*')):
+        raise FileNotFoundError(f"Missing CUDA runtime under CUDA_ROOT: {cuda / 'lib64'}")
+    require_files('sim_archive / SCOUT_ARCHIVE', world / 'scout.world', world / 'setup.json',
+                  world / 'rays.bin', mesh / scene / 'model.config', mesh / scene / 'model.sdf', dae)
+    if flag('show_vehicle'):
+        require_files('show_vehicle', urdf)
     tree = ET.parse(world / 'scout.world')
     meta = json.loads((world / 'setup.json').read_text())
     if meta['original_scene'] != 'indoor' or meta['model']['start'] != [0., 0., 0.]:
@@ -121,23 +134,31 @@ def make_jobs(context, env):
     for name, key in [('scout.world', 'world'), ('rays.bin', 'table')]:
         if hashlib.sha256((world / name).read_bytes()).hexdigest() != meta[key]:
             raise RuntimeError('Scenario data changed: ' + name)
-    for asset in (plugin, mesh / scene / 'model.sdf', mesh / scene / 'meshes' / (scene + '.dae')):
-        if not asset.is_file():
-            raise FileNotFoundError(asset)
-    if hashlib.sha256((mesh / 'garage/meshes/garage.dae').read_bytes()).hexdigest() != (
-            '06c6686758fbf31cffdf952ae34b4757ba0230bdca1cfbbfa252a9f3b6ab2b4e'):
+    dae_sha = hashlib.sha256(dae.read_bytes()).hexdigest()
+    if dae_sha != '06c6686758fbf31cffdf952ae34b4757ba0230bdca1cfbbfa252a9f3b6ab2b4e':
         raise ValueError('unexpected Garage collision mesh')
-    assets_sha = dict(garage_dae=hashlib.sha256((mesh/'garage/meshes/garage.dae').read_bytes()).hexdigest(),
-                      scout_world=meta['world'], rays=meta['table'])
+    assets_sha = dict(garage_dae=dae_sha, scout_world=meta['world'], rays=meta['table'])
     room, = [el for el in tree.findall('.//include') if el.findtext('uri') == 'model://indoor']
     room.find('uri').text = 'model://garage'
     ET.SubElement(room, 'pose').text = f'{-x} {-y} 0 0 0 0'
     tree.find(".//model[@name='scout_lab']/pose").text = f'0 0 {z} 0 0 {yaw}'
     for uri in tree.findall('.//model/link/visual/geometry/mesh/uri'):
         uri.text = (assets / 'scout_review/scout_urdf/meshes' / Path(uri.text).name).resolve(strict=True).as_uri()
+    evidence = cfg('sim_record_dir')
+    if int(env['GARAGE_SAMPLE_FRAMES']) < 0 or (int(env['GARAGE_SAMPLE_FRAMES']) and not evidence):
+        raise ValueError('sample requires a new sim_record_dir')
+    private = '/scout_sim/run_' + secrets.token_hex(8)
+    run = Path(tempfile.mkdtemp(prefix='scout_gz79_'))
+    atexit.register(shutil.rmtree, run, ignore_errors=True)
+    if evidence:
+        record = Path(evidence).expanduser().absolute()
+        record.mkdir(parents=True, exist_ok=False)
+        env['SCOUT_SIM_TRACE_DIR'] = str(record)
+    else:
+        record = run
+        env.pop('SCOUT_SIM_TRACE_DIR', None)
     env.pop('GARAGE_VISUALS', None)
     if flag('show_vehicle'):
-        urdf = assets / 'scout_review/scout_urdf/scout_sensor_rack_local.urdf'
         manifest = run / 'visuals.json'
         parts = visual_manifest(tree, urdf)
         manifest.write_text(json.dumps(parts, allow_nan=False))
@@ -163,9 +184,7 @@ def make_jobs(context, env):
     tree.write(run / 'scout.world', encoding='utf-8', xml_declaration=True)
 
     # Restrict Gazebo's resource lookup to the read-only offline prefix and AEDE.
-    gz, deps = root / 'prefix', root / 'sysroot/usr'
     libs = deps / 'lib/aarch64-linux-gnu'
-    ros = root / 'ros_overlay/install'
     plugins = gz / 'lib/gazebo-11/plugins'
     def paths(*ps):
         return os.pathsep.join(str(p) for p in ps if p)
@@ -182,7 +201,7 @@ def make_jobs(context, env):
         SDF_PATH=paths(deps / 'share/sdformat9', deps / 'share'),
         OGRE_RESOURCE_PATH=str(libs / 'OGRE-1.9.0'),
         LD_LIBRARY_PATH=paths(ros / 'gazebo_ros/lib', ros / 'gazebo_msgs/lib',
-                             plugins, gz / 'lib', libs, deps / 'lib', '/usr/local/cuda/lib64',
+                             plugins, gz / 'lib', libs, deps / 'lib', cuda / 'lib64',
                              env.get('LD_LIBRARY_PATH')),
         AMENT_PREFIX_PATH=paths(ros / 'gazebo_msgs', ros / 'gazebo_ros', env.get('AMENT_PREFIX_PATH')),
         PYTHONPATH=paths(ros / 'gazebo_msgs/local/lib/python3.10/dist-packages', env.get('PYTHONPATH')),
@@ -206,12 +225,14 @@ def make_jobs(context, env):
         return [server, tracker]
     # No Garage asset, world offset, reference route or contact result is passed
     # to either consumer. They use only their standard sensor/mission interfaces.
+    perception_args = dict(source='sim', variance_profile='cmu', hold='true', max_frames='0',
+                           terrain_profile='local_plane', use_sim_time='true')
+    if 'weights' in context.launch_configurations:
+        perception_args['weights'] = cfg('weights')
     perception = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(str(Path(get_package_share_directory('scout_perception')) /
                                           'launch/perception.launch.py')),
-        launch_arguments={'source': 'sim', 'variance_profile': 'cmu',
-                          'hold': 'true', 'max_frames': '0',
-                          'terrain_profile': 'local_plane', 'use_sim_time': 'true'}.items())
+        launch_arguments=perception_args.items())
     planner = Node(package='scout_navigation', executable='planner', output='screen',
                    parameters=[dict(use_sim_time=True, mode=mode, frame_id='map', sim_prior=True,
                                     policy=cfg('policy'), goal_topic='/goal_pose', prefix_profile=prefix,
@@ -235,7 +256,8 @@ def generate_launch_description():
                     sim_speed='0.6', sim_turn_rate='1.2', sim_step_period='0.1',
                     sim_record_dir='', max_frames='0', record_frames='0', goal='', policy='pair',
                     hold='false', show_vehicle='false', direction_audit='false', prefix_profile='progress',
-                    sim_archive='/mnt/data/lzz/Scout_project/home/lzz',
-                    sim_workspace='/mnt/data/lzz/Orin/workspace')
+                    sim_archive=default_path('SCOUT_ARCHIVE', 'SCOUT_ASSETS', 'SCOUT_DATA_ROOT',
+                                             fallback='/mnt/data/lzz/Scout_project/home/lzz'),
+                    sim_workspace=default_path('SCOUT_WORK', fallback='/mnt/data/lzz/Orin/workspace'))
     return LaunchDescription([DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()]
                              + [OpaqueFunction(function=prepare)])

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription,
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, LogInfo,
                             OpaqueFunction, SetEnvironmentVariable, Shutdown,
                             UnsetEnvironmentVariable)
 from launch.conditions import IfCondition
@@ -18,11 +18,15 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue as Param
 
 
+def asset_root():
+    return Path(os.getenv("SCOUT_ASSETS") or os.getenv("SCOUT_DATA_ROOT") or "/mnt/data/lzz/Scout_project/home/lzz")
+
+
 def share(package, *parts):
     return str(Path(get_package_share_directory(package)).joinpath(*parts))
 
 
-def local_domain(context, *, sim):
+def local_domain(context, *, sim, check_only=False):
     """Validate the complete session before the first process enters DDS."""
     domain = int(LC("domain_id").perform(context))
     if not 0 <= domain <= 232:
@@ -34,6 +38,8 @@ def local_domain(context, *, sim):
             raise ValueError("Unset ROS_DISCOVERY_SERVER for local AEDE simulation")
     elif domain in (77, 79):
         raise ValueError("Domains 77 and 79 are reserved for simulators. Use domain_id:=85 for replay")
+    if check_only:
+        return []
     cache = Path(os.environ.get("SCOUT_CACHE_DIR", Path.cwd() / "evidence/perception"))
     cache.mkdir(exist_ok=True, parents=True)
     return [UnsetEnvironmentVariable("ROS_DISCOVERY_SERVER"),
@@ -76,7 +82,7 @@ def check_navigation_profiles(context, *, navigation):
         return
     scene = LC("scene").perform(context)
     scenario = {"indoor": "qcap_in_q2", "tunnel": "longthrough_tu_a1"}[scene]
-    archive = Path(LC("sim_archive", default="/mnt/data/lzz/Scout_project/home/lzz").perform(context))
+    archive = Path(LC("sim_archive", default=os.getenv("SCOUT_ARCHIVE") or str(asset_root())).perform(context))
     world = archive / "Documents/Codex/2026-12-13/a-b-top1-top6-3/work/night_1215/env" / scenario / "scenario"
     setup = json.loads((world / "setup.json").read_text())
     expected = "2c23448f0b76b82a23192e37f937ca354947a983afbfa617fb1b8e8486b86662"
@@ -111,10 +117,35 @@ def normalize_goal(context, *, navigation, exploration=False):
     return []
 
 
-def common(mode, sim, default_goal, domain):
+def check_inputs(context, *, mode, check_only=False):
+    """Check paths before the first process. No bag scan, model load or simulation."""
+    cfg = context.launch_configurations
+    weights = Path(cfg["weights"]).expanduser().absolute()
+    if not weights.is_file():
+        raise FileNotFoundError(f"Missing original HT weights: {weights}")
+    if mode == "replay":
+        bag = Path(cfg["bag"]).expanduser().absolute()
+        if not (bag / "metadata.yaml").is_file():
+            raise FileNotFoundError(f"Expected a ROS 2 bag directory: {bag}")
+    if cfg.get("record") and Path(cfg["record"]).expanduser().exists():
+        raise FileExistsError(f"Choose a new record path, already exists: {cfg['record']}")
+    if not check_only:
+        return []
+    summary = [f"mode={mode}", f"domain={cfg['domain_id']}", f"weights={weights}"]
+    if mode == "replay":
+        summary.extend([f"recording={cfg['recording']}", f"bag={bag}"])
+    elif mode == "garage":
+        summary.extend([f"garage_mode={cfg['mode']}", f"grade={cfg['grade']}", "Garage plugin found"])
+    else:
+        summary.extend([f"scene={cfg['scene']}", "scout_sim package found"])
+    return [LogInfo(msg="Scout launch checks passed: " + ", ".join(summary) +
+                    ". No nodes started. GPU, model, full data, physics and controller untested.")]
+
+
+def common(mode, sim, default_goal, domain, *, check_only=False, check_files=False):
     prefix = sim and mode == "navigation"
     exploration = sim and mode == "exploration"
-    return [
+    setup = [
         DeclareLaunchArgument("domain_id", default_value=domain,
                               description="Local DDS domain for all launched processes"),
         DeclareLaunchArgument("rviz", default_value="true"),
@@ -147,8 +178,15 @@ def common(mode, sim, default_goal, domain):
                               description="x,y,yaw in map (m, m, rad), auto or manual for RViz. Replay also supports auto_reselect"),
         DeclareLaunchArgument("record", default_value="",
                               description="Optional new JSONL path for live ROS output metrics"),
-        OpaqueFunction(function=local_domain, kwargs={"sim": sim}),
+        OpaqueFunction(function=local_domain, kwargs={"sim": sim, "check_only": check_only}),
         OpaqueFunction(function=normalize_goal, kwargs={"navigation": prefix, "exploration": exploration}),
+    ]
+    if check_only or check_files:
+        setup.append(OpaqueFunction(function=check_inputs,
+                                    kwargs={"mode": mode if sim else "replay", "check_only": check_only}))
+    if check_only:
+        return setup
+    return setup + [
         Node(package="scout_navigation", executable="planner", output="screen",
              parameters=[{
                  "use_sim_time": Param(LC("use_sim_time"), value_type=bool),
@@ -191,10 +229,9 @@ def record_if_requested(context, *, replay_display):
                               "replay_display": replay_display}])]
 
 
-def replay():
-    from scout_perception.recording import OCTOBER_BAG
-    root = Path(os.environ.get("SCOUT_ASSETS", "/mnt/data/lzz/Scout_project/home/lzz"))
-    weights = root / "ele_scout_kit_github_20260827/src/ht_traversability_ros2/models/student_best_epoch_weights.pth"
+def replay(*, check_only=False, check_files=False):
+    from scout_perception.runtime import OCTOBER_BAG, WEIGHTS
+    root = asset_root()
     october = EqualsSubstitution(LC("recording"), "october")
     # Select defaults only. User-specified goals, frame limits (including 0) and paths take precedence.
     directory = IfElseSubstitution(october, str(OCTOBER_BAG), str(root / "rosbag2_2026_09_01-16_40_20"))
@@ -203,7 +240,7 @@ def replay():
         DeclareLaunchArgument("recording", default_value="september", choices=["september", "october"],
                               description="Select the recorded rig and its own calibrated pose reader"),
         DeclareLaunchArgument("bag", default_value=directory),
-        DeclareLaunchArgument("weights", default_value=str(weights)),
+        DeclareLaunchArgument("weights", default_value=str(WEIGHTS)),
         DeclareLaunchArgument("hold", default_value="true"),
         DeclareLaunchArgument("step", default_value="false", description="Wait for /scout/next_frame between scans"),
         DeclareLaunchArgument("step_from", default_value="0",
@@ -214,14 +251,14 @@ def replay():
         DeclareLaunchArgument("max_frames", default_value=IfElseSubstitution(october, "22", "48"),
                               description="Demonstration length (September 48, October 22). Set 0 to reach EOF"),
         OpaqueFunction(function=check_replay_input),
-        *common("navigation", False, goal, "85"),
-        OpaqueFunction(function=bag_source)
+        *common("navigation", False, goal, "85", check_only=check_only, check_files=check_files),
+        *([] if check_only else [OpaqueFunction(function=bag_source)])
     ])
 
 
 def check_replay_input(context):
     """Reject an incompatible rig or impossible stepping request before starting any node."""
-    from scout_perception.recording import OCTOBER_BAG
+    from scout_perception.runtime import OCTOBER_BAG
     recording = LC("recording").perform(context)
     bag = Path(LC("bag").perform(context)).expanduser().absolute()
     limit = int(LC("max_frames").perform(context))
@@ -250,11 +287,10 @@ def bag_source(context):
     )]
 
 
-def simulation(mode):
-    root = Path(os.environ.get("SCOUT_ASSETS", "/mnt/data/lzz/Scout_project/home/lzz"))
-    weights = root / "ele_scout_kit_github_20260827/src/ht_traversability_ros2/models/student_best_epoch_weights.pth"
+def simulation(mode, *, check_only=False, check_files=False):
+    from scout_perception.runtime import WEIGHTS
     return LaunchDescription([
-        DeclareLaunchArgument("weights", default_value=str(weights)),
+        DeclareLaunchArgument("weights", default_value=str(WEIGHTS)),
         DeclareLaunchArgument("scene", default_value="indoor", choices=["indoor", "tunnel"]),
         DeclareLaunchArgument("variance_profile", default_value="cmu", choices=["t119", "cmu"],
                               description="AEDE mapper variance profile, kept separate from real replay"),
@@ -263,8 +299,8 @@ def simulation(mode):
         DeclareLaunchArgument("sim_step_period", default_value="0.1"),
         DeclareLaunchArgument("sim_nav_timeout", default_value="120.0",
                               description="Wall seconds allowed for CUDA warmup and each navigation ACK"),
-        *common(mode, True, "", "77"),
-        OpaqueFunction(function=sim_source)
+        *common(mode, True, "", "77", check_only=check_only, check_files=check_files),
+        *([] if check_only else [OpaqueFunction(function=sim_source)])
     ])
 
 

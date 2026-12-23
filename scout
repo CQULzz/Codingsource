@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -eo pipefail
+cd "$(dirname "$(realpath "$0")")/scout_ws"
+usage() {
+  echo "Usage: ./scout build [replay|all|garage] | args | check [MODE] [key:=value ...] | MODE [key:=value ...]"
+  echo "MODE: replay, navigation, exploration, garage. No arguments runs a replay preflight."
+}
+case ${1:-check} in help|-h|--help) usage; exit 0;; esac
+if [[ ! -r /opt/ros/humble/setup.bash ]]; then echo "ROS 2 Humble required" >&2; exit 1; fi
+source /opt/ros/humble/setup.bash
+export ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+export SCOUT_GARAGE_DIR="${SCOUT_GARAGE_DIR:-$PWD/experiments/garage}"
+export ROS_LOG_DIR="${ROS_LOG_DIR:-$PWD/log/ros}"
+mkdir -p "$ROS_LOG_DIR"
+if [[ ${1:-} == build ]]; then
+  options=()
+  case ${2:-all} in
+    replay) options+=(--packages-up-to scout_bringup);;
+    all|garage) ;;
+    *) usage >&2; exit 2;;
+  esac
+  if (( $# > 2 )); then usage >&2; exit 2; fi
+  export CCACHE_DIR="$PWD/build/ccache" CCACHE_TEMPDIR="$PWD/build/ccache/tmp"
+  mkdir -p "$CCACHE_TEMPDIR"
+  colcon build --base-paths src --parallel-workers 2 "${options[@]}"
+  if [[ ${2:-} == garage ]]; then bash "$SCOUT_GARAGE_DIR/build.sh"; fi
+  exit 0
+fi
+if [[ ! -r install/local_setup.bash ]]; then echo "Run ./scout build or ./scout build replay first." >&2; exit 1; fi
+source install/local_setup.bash
+launch=(ros2 launch scout_bringup scout.launch.py)
+if [[ ${1:-} == args ]]; then exec "${launch[@]}" --show-args; fi
+check=false
+if [[ ${1:-check} == check ]]; then check=true; if (( $# )); then shift; fi; fi
+mode=${1:-replay}
+if (( $# )); then shift; fi
+case "$mode" in replay|navigation|exploration|garage) ;; *) usage >&2; exit 2;; esac
+for arg in "$@"; do
+  case "$arg" in mode:=*|check_only:=*|-*|*:=) usage >&2; exit 2;; *:=*) ;; *) usage >&2; exit 2;; esac
+done
+exec "${launch[@]}" "mode:=$mode" "check_only:=$check" "$@"

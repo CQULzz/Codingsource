@@ -7,7 +7,7 @@ from launch import LaunchContext
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch_ros.actions import Node
 
-from scout_bringup.launch_system import replay, simulation
+from scout_bringup.launch_system import asset_root, replay, simulation
 from scout_bringup.garage import prepare
 
 
@@ -83,10 +83,18 @@ def test_simulated_goal_prefix(context, profile):
     assert context.launch_configurations["prefix_profile"] == profile
 
 
+def require_calibration(scene):
+    archive = Path(os.getenv("SCOUT_ARCHIVE") or asset_root())
+    scenario = {"indoor": "qcap_in_q2", "tunnel": "longthrough_tu_a1"}[scene]
+    world = archive / "Documents/Codex/2026-12-13/a-b-top1-top6-3/work/night_1215/env" / scenario / "scenario"
+    for name in ("setup.json", "rays.bin"):
+        if not (world / name).is_file():
+            pytest.skip(f"Missing {scene} Helios calibration: {world / name}")
+
+
 @pytest.mark.parametrize("scene", ["indoor", "tunnel"])
 def test_sensor_uses_the_calibrated_simulation(context, scene):
-    if not Path("/mnt/data/lzz/Scout_project/home/lzz").exists():
-        pytest.skip("This check needs the original AEDE scenes")
+    require_calibration(scene)
     before_nodes(context, simulation("navigation"), prefix_profile="sensor", scene=scene, goal="1.16,16.36,1.57")
     assert context.launch_configurations["prefix_profile"] == "sensor"
     assert context.environment["ROS_DOMAIN_ID"] == "77"
@@ -156,8 +164,8 @@ def test_fixed_goal_parameters_only_reach_planner(context, scene, prefix, recove
     from launch.utilities import perform_substitutions
     from scout_bringup.launch_system import sim_source
     import yaml
-    if prefix == "sensor" and not Path("/mnt/data/lzz/Scout_project/home/lzz").is_dir():
-        pytest.skip("Needs the original Helios calibration")
+    if prefix == "sensor":
+        require_calibration(scene)
     desc = simulation("navigation")
     options = {"scene": scene, "goal": "1.16,16.36,1.57"}
     if prefix != "progress":

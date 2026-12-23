@@ -15,7 +15,7 @@ const html_sha256=sha(), root=fs.realpathSync(out)+path.sep;
 const proof=process.argv.includes('--proof');
 const detour=process.argv.includes('--detour'), pairLayouts=[],pivotLayouts=[],crossVisits=[];
 const sixVisits=[],coldLoads=[], requests=[];
-const launchVisits=[];
+const launchVisits=[],goalVisits=[];
 const docs=['../../README.md','../SCOUT_DEMO.md'].map(f=>fs.readFileSync(new URL(f,import.meta.url),'utf8'));
 const guideFile=path.join(out,'launch_guide.html');
 assert.ok(fs.readFileSync(guideFile).equals(fs.readFileSync(new URL('./launch_guide.html',import.meta.url))));
@@ -123,7 +123,7 @@ async function snapshot(){
     content:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),
     primary:x,secondary:y,overlap:overlap(x,y),open:link(a),figure:link(b),
     more:all('#more a').map(link),links:all('a[href]').map(link),
-    sixVisible:!!q('#six')?.getClientRects().length,
+    goalVisible:!!q('#goal09')?.getClientRects().length,sixVisible:!!q('#six')?.getClientRects().length,
     launch:link(q('#launch')),archive:q('#kind').textContent,
     base:!!q('base[href],base[target]')};
 }
@@ -136,6 +136,7 @@ async function check(i,w,h){
   await until('document.readyState==="complete" && document.querySelector("main#stage .preview img") && document.querySelector(\'nav#topics [aria-current="page"]\')?.getAttribute("href")==='+JSON.stringify(topic),tag+' not selected');
   const s=await ev('('+snapshot.toString()+')()');
   assert.deepEqual(s.topics,topics,tag);assert.deepEqual(s.selected,[topic],tag);
+  assert.equal(s.goalVisible,topic==='#replay',tag+' goal comparison link');
   assert.equal(s.sixVisible,topic==='#paths',tag+' six-method section');
   assert.equal(s.launch.href,'launch_guide.html'+topic,tag+' command page');
   assert.ok(s.archive.startsWith('归档 · '),tag+' offline label');
@@ -240,6 +241,7 @@ async function checkLaunch(w,h,i){
 async function checkSix(w,h) {
   const base='tunnel193_six/',visits=[];
   const capture=async label=>{
+    if(!proof)return;
     const s=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     fs.writeFileSync(out+base+label+'_'+w+'.png',Buffer.from(s.data,'base64'));
   };
@@ -281,6 +283,89 @@ async function checkSix(w,h) {
   await until('location.href==='+JSON.stringify(url+'#paths')+' && document.readyState==="complete"','Guide return');
   sixVisits.push({viewport:[w,h],visits,client:view.client,content:view.content,rows:view.rows.length,guideLoads:1,returned:true});
 }
+async function checkGoal09(w,h){
+  const dest=local('goal09/index.html'), rows=[];
+  const capture=async label=>{
+    const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+    fs.writeFileSync(out+'goal09/'+label+'_'+w+'.png',Buffer.from(shot.data,'base64'));
+  };
+  await capture('entry');
+  await click('#goal09');
+  await until('location.href==='+JSON.stringify(dest)+' && document.readyState==="complete" && !!document.querySelector("#accepted")','Goal 09 link');
+  const inspect=async()=>{
+    const r=await ev(`(async()=>{
+      await document.fonts.ready;
+      await Promise.all([...document.images].map(i=>i.decode()));
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const main=document.querySelector('#main');
+      const rect=e=>e.getBoundingClientRect();
+      const cards=[...document.querySelectorAll('.card')].filter(c=>c.getClientRects().length).map(c=>{
+        const frame=rect(c.querySelector('.viewport')),i=c.querySelector('img'),img=rect(i);
+        return {id:c.id,src:i.getAttribute('src'),nat:[i.naturalWidth,i.naturalHeight],scale:img.width/1310,sy:img.height/860,
+          view:[(frame.left-img.left)*1310/img.width,(frame.top-img.top)*860/img.height,frame.width*1310/img.width,frame.height*860/img.height],
+          scaleBar:rect(c.querySelector('.scale i')).width*1310/img.width,
+          left:frame.left,right:frame.right,top:frame.top,bottom:frame.bottom};
+      });
+      return {items:cards,zoom:main.dataset.zoom,mode:main.dataset.mode,width:document.documentElement.scrollWidth,
+        client:document.documentElement.clientWidth,links:[...document.links].map(a=>a.href)};
+    })()`);
+    assert.ok(r.width<=r.client,'Goal 09 overflow');
+    const roi={body:[720,349,183.4,120.4],close:[730,382,131,86],all:[0,0,1310,860]}[r.zoom];
+    assert.equal(r.items.length,r.mode==='all'?3:1);
+    for(const item of r.items){
+      assert.deepEqual(item.nat,[1310,860]);assert.ok(Math.abs(item.scale-item.sy)<.0001);
+      assert.ok(Math.abs(item.scale-r.items[0].scale)<.0003);
+      assert.ok(item.left>=0&&item.right<=r.client+1);
+      assert.ok(item.view.every((x,j)=>Math.abs(x-roi[j])<.12),JSON.stringify(item));
+      assert.ok(Math.abs(item.scaleBar-(r.zoom==='all'?65:13))<.12);
+    }
+    if(r.items.length===3){
+      for(const [i,item] of r.items.slice(1).entries()){
+        if(w>860)assert.ok(item.left>r.items[i].right&&Math.abs(item.top-r.items[i].top)<1);
+        else assert.ok(item.top>r.items[i].bottom);
+      }
+    }
+    for(const href of r.links){
+      if(href===url+'#replay')continue;
+      assert.equal(local(path.relative(out,fileURLToPath(href))),href);
+    }
+    rows.push({mode:r.mode,zoom:r.zoom,cards:r.items.map(x=>x.id),pixels:r.items[0].view,content:r.width,client:r.client});
+    return r;
+  };
+  const initial=await inspect();
+  assert.equal(initial.mode,w>860?'all':'one');
+  await capture('compare');
+  await click('[data-m="all"]');
+  for(const z of ['all','close','body']){
+    await click('[data-z="'+z+'"]');
+    const r=await inspect();assert.equal(r.zoom,z);
+    if(z==='close'&&w>860)await capture('close');
+  }
+  await click('[data-m="one"]');
+  await click('[data-z="close"]');
+  const visits=[];
+  for(const [i,id] of ['initial','accepted','refused'].entries()){
+    await click('[data-i="'+i+'"]');
+    const r=await inspect();assert.equal(r.items[0].id,id);
+    if(w<860&&i===1)await capture('close');
+  }
+  await click('[data-m="all"]');
+  for(const id of ['initial','accepted','refused']){
+    const selector='#'+id+' .viewport',target=await ev('document.querySelector('+JSON.stringify(selector)+').href');
+    assert.equal(await roundtrip(selector,target),'image/png');visits.push(path.basename(fileURLToPath(target)));
+    if(await ev('document.querySelector("#main").dataset.mode==="one"'))await click('[data-m="all"]');
+  }
+  for(const id of ['path','scope','source']){
+    if(!await ev('document.getElementById("'+id+'").open'))await click('#'+id+' summary');
+  }
+  await inspect();
+  assert.equal(await ev('document.querySelectorAll("details[open]").length'),3);
+  assert.equal(await roundtrip('#old',local('goal09/08_before.png')),'image/png');visits.push('08_before.png');
+  await click('#back');
+  await until('location.href==='+JSON.stringify(url+'#replay')+' && document.readyState==="complete"','Replay return');
+  goalVisits.push({viewport:[w,h],rows,visits,returned:true});
+}
+
 async function checkPivot(w,h) {
   const page=local('pivot391_prep/pivot_rviz.html');
   await capturePair(w,'homepage');
@@ -386,6 +471,7 @@ try{
       await click(nav,i);
       const s=await check(i,w,h);
       if([1440,390].includes(w)){await checkLaunch(w,h,i);await check(i,w,h)}
+      if(topics[i]==='#replay'&&[1440,390].includes(w)){await checkGoal09(w,h);await check(i,w,h)}
       if(!i&&[1440,390].includes(w)){await checkSix(w,h);await check(i,w,h)}
       if(proof&&((!i&&[1440,390].includes(w))||(w===1280&&i))){
         const png=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
@@ -424,7 +510,7 @@ try{
   assert.deepEqual([...remote],[]);assert.deepEqual(errors,[]);
   fs.writeFileSync(out+'index_browser.json',JSON.stringify({browser:version,html_sha256,direct_file_open:true,
     network_requests:remote.size,runtime_errors:errors,relative_files:[...files].sort(),
-    topics:Object.fromEntries(expected),roundtrips:layouts.length,pairLayouts,pivotLayouts,crossVisits,sixVisits,coldLoads,launchVisits,guideHash,layouts},null,1)+'\n');
+    topics:Object.fromEntries(expected),roundtrips:layouts.length,pairLayouts,pivotLayouts,crossVisits,sixVisits,coldLoads,launchVisits,goalVisits,guideHash,layouts},null,1)+'\n');
   console.log(version,html_sha256,layouts.length,'local round trips,',files.size,'files');
 }finally{
   clearTimeout(timer);

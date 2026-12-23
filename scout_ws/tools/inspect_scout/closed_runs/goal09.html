@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>十月实录 v41 · RViz 换点前后</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#102e3a;--muted:#45616a;--teal:#006556;--line:#c6d8d9;--paper:#fff;--red:#9a401f;--warm:#f9eee6;--mint:#def2ea;--blue:#295979;--pale:#e6edf5}
+body{margin:0;background:#f6faf9;color:var(--ink);font:16px/1.65 "Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+a{color:var(--teal);text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover,summary:hover{color:#8c411c}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #cc7828;outline-offset:4px}
+main{width:min(94%,1480px);margin:auto}
+h1,h2,h3,p,figure{margin:0}
+header,.tools,.group,.switch,.legend,.meta,.titles,.row,footer,.brand,.scale{display:flex;gap:13px;align-items:center;flex-wrap:wrap}
+header,.tools,.row,footer,.titles{justify-content:space-between}
+header{min-height:65px;border-bottom:1px solid var(--line);padding:11px 0;font-size:14px;color:var(--muted)}
+.brand b{font:800 19px/1.2 system-ui,sans-serif;letter-spacing:.095em;color:var(--teal)}
+.brand span{border-left:1px solid #aec6c6;padding-left:14px}
+header a{font-weight:600;text-decoration:none}
+.intro{margin:23px 0 15px}
+h1{font-size:clamp(27px,2.6vw,39px);line-height:1.4;letter-spacing:-.035em}
+.intro p{margin-top:8px;font-size:clamp(15px,1.25vw,18px);max-width:69em;color:#354f5e}
+strong{color:var(--teal)}
+.legend{gap:10px 24px;font-size:14px;margin:14px 0 20px;background:#142f3d;color:#e7f2f2;padding:10px 16px;border-radius:7px}
+.legend span{display:flex;align-items:center;gap:8px}
+.legend svg{flex:none;width:29px;height:18px}
+.legend .base{margin-left:auto;color:#c0d9dc;font-size:13px}
+.tools{gap:12px;margin-bottom:13px}
+.group,.switch{gap:4px;padding:3px;border:1px solid var(--line);background:#edf4f4;border-radius:8px}
+button{font:inherit;font-size:14px;font-weight:550;border:0;border-radius:5px;background:transparent;color:#355764;padding:6px 15px;cursor:pointer}
+button:hover{background:#daebe8}
+button[aria-pressed=true]{background:var(--teal);color:white}
+.controls:has(button[aria-pressed=true]){display:flex}
+[hidden]{display:none!important}
+.compare{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.4vw,22px)}
+.card{border:1px solid var(--line);border-radius:10px;min-width:0;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.titles{gap:5px;padding:13px 15px 11px}
+h2{font-size:clamp(16px,1.36vw,21px);font-weight:680}
+.titles span{font-size:13px;padding:3px 9px;border-radius:4px;background:var(--pale);color:var(--blue);font-weight:650}
+#accepted .titles span{background:var(--mint);color:var(--teal)}
+#refused .titles span{background:var(--warm);color:var(--red)}
+.viewport{display:block;width:100%;aspect-ratio:131/86;position:relative;overflow:hidden;background:#112939;cursor:zoom-in}
+.viewport img{display:block;max-width:none;position:absolute;width:714.285714%;height:auto;left:-392.584515%;top:-289.86711%;user-select:none;image-rendering:pixelated}
+[data-zoom="close"] .viewport img{width:1000%;left:-557.251908%;top:-444.186047%}
+[data-zoom="all"] .viewport img{width:100%;left:0;top:0;image-rendering:auto}
+.scale{font-size:12px;color:var(--muted);gap:8px;margin:7px 0 0;padding:0;line-height:1.3}
+.scale i{width:7.088332%;display:inline-block;height:7px;border:solid #3e5f6a;border-width:0 1px 2px;margin-left:15px}
+[data-zoom="close"] .scale i{width:9.923664%}
+[data-zoom="all"] .scale i{width:4.961832%}
+.result{padding:9px 15px 15px;display:flex;flex-direction:column;flex:1}
+.result b{font-size:clamp(19px,1.58vw,25px);letter-spacing:-.02em;font-weight:680;font-variant-numeric:tabular-nums}
+#accepted .result b{color:var(--teal)}
+#refused .result b{color:var(--red)}
+.result p{font-size:14px;color:#405c69;margin:5px 0 13px}
+.meta{margin-top:auto;padding-top:10px;font-size:13px;color:var(--muted);border-top:1px solid #e0e9e9;gap:5px 8px;justify-content:space-between}
+.meta a{white-space:nowrap}
+.switch{width:fit-content;margin:0 auto 12px}
+[data-mode="one"] .compare{grid-template-columns:minmax(0,880px);justify-content:center}
+[data-mode="one"] .card:not(.selected){display:none}
+.note{margin:19px 0 24px;padding:13px 17px;border-left:4px solid var(--teal);background:#e6f3ee;font-size:15px;color:#264f4e}
+.note b{font-weight:650;color:#094e44}
+details{border-top:1px solid var(--line);padding:14px 0}
+summary{cursor:pointer;color:#1a4a57;font-size:16px;font-weight:650}
+details p{color:#3a5865;font-size:14px;margin-top:10px;max-width:80em}
+#old{display:inline-block;white-space:nowrap}
+details .row{justify-content:flex-start;margin-top:13px;font-size:14px}
+code{font: .95em/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+footer{margin:0 0 30px;padding:16px 0;border-top:1px solid var(--line);font-size:14px;gap:10px 19px}
+footer .row{justify-content:flex-start;gap:16px}
+footer span{color:var(--muted)}
+@media(max-width:1000px){.result,.titles{padding-inline:10px}.scale i{margin-left:10px}.titles span{font-size:12px}.legend .base{display:none}}
+@media(max-width:860px){.compare{grid-template-columns:1fr}.card{width:100%;max-width:650px;margin:auto}.group,.switch{gap:2px}button{padding:7px 11px}.tools{gap:9px}.legend{gap:7px 12px;font-size:13px;padding:10px 12px}.legend svg{width:22px}.intro{margin:18px 0 12px}header{font-size:13px;min-height:55px}.brand{gap:8px}.brand b{font-size:16px}.brand span{padding-left:8px}.titles,.result{padding-inline:14px}.scale i{margin-left:14px}.switch{margin:0 0 11px}.meta{font-size:13px}.note{font-size:14px;margin:15px 0 21px}}
+@media(max-width:595px){main{width:92%}.brand span{font-size:12px}header{gap:6px}.tools{display:grid;grid-template-columns:1fr}.switch,.group{width:100%;justify-content:stretch}.switch button,.group button{flex:1;font-size:13px;padding:6px 2px;white-space:nowrap}.intro p{font-size:14px;line-height:1.7}.intro h1{font-size:clamp(23px,6.6vw,30px)}.legend{display:grid;grid-template-columns:1fr 1fr;font-size:12px;gap:5px 9px;margin:12px 0}.legend span{gap:5px}.titles{padding-top:10px;padding-bottom:9px}.result{padding-top:6px;padding-bottom:11px}.result p{margin:4px 0 10px}.switch{padding:3px}.note{padding:11px 13px}details{padding:12px 0}summary{font-size:15px}footer{font-size:13px}}
+</style>
+</head>
+<body>
+<main id="main" data-zoom="body" data-mode="all">
+<header><div class="brand"><b>SCOUT</b><span>十月实录 · v41</span></div><a id="back" href="../index.html#replay">← 返回实录换点</a></header>
+<section class="intro">
+<h1>同一帧换点，白线如何变化？</h1>
+<p>两次点拖都接管了自动目标。主安装 09 核准了较短的新路线，独立版 08 清空了原路线。<strong>这是固定回放，车辆没有执行计划。</strong></p>
+</section>
+<div class="legend" aria-label="原屏图例">
+<span><svg viewBox="0 0 30 18" aria-hidden="true"><path d="M27 3 8 13" stroke="#ffc327" stroke-width="3"/><path d="M2 16 9 7 13 15Z" fill="#ffc327"/></svg>金箭头根部是目标</span>
+<span><svg viewBox="0 0 30 18" aria-hidden="true"><path d="M2 15 28 3" stroke="#fff8e1" stroke-width="4"/></svg>白色斜线是计划</span>
+<span><svg viewBox="0 0 30 18" aria-hidden="true"><rect x="5" y="2" width="20" height="14" fill="none" stroke="#f4f9ff" stroke-width="1.5"/></svg>白框是车身</span>
+<span><svg viewBox="0 0 30 18" aria-hidden="true"><path d="M2 11 17 8 28 8" stroke="#c18aff" stroke-width="3" fill="none"/></svg>紫线是实录轨迹</span>
+<span class="base">同一视窗 · 右为 +X，向上为 +Y</span>
+</div>
+<div class="tools" hidden>
+<div class="group" role="group" aria-label="同步缩放"><button data-z="body" aria-pressed="true">车身与目标</button><button data-z="close" aria-pressed="false">白线细节</button><button data-z="all" aria-pressed="false">完整窗口</button></div>
+<div class="group" role="group" aria-label="切换排版"><button data-m="all" aria-pressed="true">三图对照</button><button data-m="one" aria-pressed="false">原位切换</button></div>
+</div>
+<div class="switch" role="group" aria-label="选择原屏" hidden>
+<button data-i="0" aria-pressed="false">09 初算</button><button data-i="1" aria-pressed="true">09 核准</button><button data-i="2" aria-pressed="false">08 拒发</button>
+</div>
+<section class="compare" aria-label="三张原始截图">
+<article class="card" id="initial">
+<div class="titles"><h2>09 · 自动选点</h2><span>主安装　初算</span></div>
+<a class="viewport" href="09_before.png"><img src="09_before.png" width="1310" height="860" alt="09 自动初算，白色计划从车身向左下延伸至金色目标"></a>
+<div class="scale"><i></i><span>20 cm</span></div>
+<div class="result"><b>1.10335 m · 19 姿</b>
+<p>沿白线看向左下方。自动目标较远，白线一直伸到车身外的金色箭头根部。</p>
+<div class="meta"><span>目标 (−0.960, −5.760) m</span><a href="09_before.png">初屏原图 ↗</a></div></div>
+</article>
+<article class="card selected" id="accepted">
+<div class="titles"><h2>09 · 换点核准</h2><span>主安装　重算 1</span></div>
+<a class="viewport" href="09_after.png"><img src="09_after.png" width="1310" height="860" alt="主安装接管后，金箭头移近车身，白色计划更短"></a>
+<div class="scale"><i></i><span>20 cm</span></div>
+<div class="result"><b>0.67911 m · 17 姿</b>
+<p>目标移近车身。短白线仍在，部分被金色标记遮住。新旧计划的前 14 个姿态相同。</p>
+<div class="meta"><span>目标 (−0.578, −5.574) m</span><a href="09_after.png">核准原图 ↗</a></div></div>
+</article>
+<article class="card" id="refused">
+<div class="titles"><h2>08 · 换点拒发</h2><span>独立版　重算 1</span></div>
+<a class="viewport" href="08_after.png"><img src="08_after.png" width="1310" height="860" alt="独立版收到另一个人工目标，金箭头仍在，白色核准路线消失"></a>
+<div class="scale"><i></i><span>20 cm</span></div>
+<div class="result"><b>无核准路线 · 0 姿</b>
+<p>金箭头仍指示目标，白色斜线消失。终姿连接未通过，白色车身轮廓仍然可见。</p>
+<div class="meta"><span>目标 (−0.640, −5.605) m</span><a href="08_after.png">拒发原图 ↗</a></div></div>
+</article>
+</section>
+<p class="note"><b>两个人工目标相距 6.88 cm。</b> 在原窗口里，09 的目标比 08 向右 4 像素、向上 2 像素。两轮安装和目标位置都不同，无法据此判断哪个版本更好。09 使用事先选定的近点，路线缩短也不能说明求解器更快。</p>
+<details id="path"><summary>09 的计划怎样接到新目标？</summary>
+<p>自动目标距实录车心 0.962 m，人工目标距车心 0.538 m。两条计划都从实录车心 (−0.11659, −5.29718) m、航向 −1.61888 rad 起步。在第 14 姿 (−0.56, −5.56) m 之后，原计划继续前进，新计划安排左转、前进 2.30 cm、右转，接入鼠标指定的连续末姿。这些都是路点，未下发给车辆。</p>
+<p>初算和重算分别有 1,196 / 1,196 格与 1,015 / 1,015 格扫体获实测支撑。方向检查分别为 42 / 42 和 28 / 28 有实测分数。未用仿真先验。09 两份实录轨迹字节一致，41 姿都与原始里程匹配。</p>
+</details>
+<details id="scope"><summary>08 为什么没有白线？</summary>
+<p>08 同样从 19 姿、1.10335 m 的自动计划开始。接管后，状态为 <code>unsafe_egress</code>，旧计划随之清空。最后一次末姿连接尝试在格 (−28, −129) 记录 <code>obstacle</code>，当时这个类别也包括质量否决。不能据此断定实车碰撞、物理障碍或所有路线均不可行。</p>
+<p>08 以现场状态、原屏和签收记录为据，没有留存完整路径或轨迹消息。两轮初算状态中只有耗时字段不同，地图视口仍有 5 个像素不同。上方初图取自 09。<a id="old" href="08_before.png">另看 08 自动初算原屏 ↗</a></p>
+</details>
+<details id="source"><summary>同帧、消息来源和截图比例如何核对？</summary>
+<p>两轮各顺序回放前 41 对 HT 与里程，实测面积 93.6064 m²，图戳与计划戳同为 <code>1793178056064023972</code> ns。每轮由 <code>scout_goal_rviz</code> 通过 RViz 原生 2D Goal Pose 发出一条目标消息，各触发一次重算。没有再次运行点云感知或 HT 模型。</p>
+<p>09 主安装的请求戳为 <code>1798010602493531882</code> ns，08 独立安装为 <code>1798009337342471099</code> ns。请求时间与实录图戳各自保留。两轮执行状态都是 <code>idle</code>。</p>
+<p>原屏均为 1310 × 860 像素，地图原比例为 65 像素每米。局部放大只改变浏览器的显示窗口，未描线或改动截图。09 路径与轨迹取自现场回调重新序列化的消息，人工目标取自原始消息。</p>
+</details>
+<footer><div class="row"><a href="sources.json">逐姿数据与散列</a><a href="README.md">本机复核说明</a></div><span>离线归档 · 点击任一画面查看原图</span></footer>
+</main>
+<script>
+'use strict';
+const q=s=>document.querySelector(s), list=s=>Array.from(document.querySelectorAll(s));
+const main=q('main'), media=matchMedia('(max-width:860px)');
+function setMode(mode){
+ main.dataset.mode=mode;
+ q('.switch').hidden=mode!=='one';
+ list('[data-m]').forEach(b=>b.setAttribute('aria-pressed',String(mode===b.dataset.m)));
+}
+function zoom(value){
+ main.dataset.zoom=value;
+ list('[data-z]').forEach(b=>b.setAttribute('aria-pressed',String(value===b.dataset.z)));
+ list('.scale span').forEach(e=>e.textContent=value==='all'?'1 m':'20 cm');
+}
+function select(i){
+ list('.card').forEach((card,k)=>card.classList.toggle('selected',k===i));
+ list('[data-i]').forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));
+}
+list('[data-z]').forEach(b=>b.onclick=()=>zoom(b.dataset.z));
+list('[data-m]').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+list('[data-i]').forEach(b=>b.onclick=()=>select(Number(b.dataset.i)));
+function layout(){setMode(media.matches?'one':'all')}
+media.addEventListener('change',layout);
+q('.tools').hidden=false;layout();
+</script>
+</body></html>

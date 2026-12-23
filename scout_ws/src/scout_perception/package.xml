@@ -5,7 +5,7 @@
   <maintainer email="scout@localhost.local">Scout research team</maintainer>
   <license>Proprietary</license>
   <buildtool_depend>ament_python</buildtool_depend>
-  <exec_depend>launch_ros</exec_depend><exec_depend>rclpy</exec_depend>
+  <exec_depend>launch</exec_depend><exec_depend>launch_ros</exec_depend><exec_depend>rclpy</exec_depend>
   <exec_depend>grid_map_msgs</exec_depend><exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend><exec_depend>sensor_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>

@@ -1,8 +1,8 @@
-> **2026-12-23 源码快照**　[构建与演示](tools/SCOUT_DEMO.md) · 定时返航已合入，勿重复应用旧补丁。模型权重、原始数据、仿真资产及本地 evidence 记录需另备。
-
 # Scout · 复杂地形导航与探索
 
-**[打开 Scout 中文离线演示](evidence/visual/index.html)** · [按专题查看启动命令](evidence/visual/launch_guide.html) · [运行 ROS 2 与 RViz](tools/SCOUT_DEMO.md) · [主安装与回归](evidence/replay/sweep_main_01/README.md) · [研发记录](AGENTS.md)
+**[打开 Scout 中文离线演示](evidence/visual/index.html)** · [按专题查看启动命令](evidence/visual/launch_guide.html) · [运行 ROS 2 与 RViz](tools/SCOUT_DEMO.md) · [统一入口验证](evidence/replay/unified_01/README.md) · [研发记录](AGENTS.md)
+
+**[从一个入口启动 ROS 2](#在本机启动)**。先加载本机 Humble 和工作空间，再运行 `ros2 launch scout_bringup scout.launch.py check_only:=true` 检查默认九月实录的配置。去掉检查参数会打开 RViz 和真实数据回放，回放没有车辆控制。用 `mode` 切换导航、探索和 Garage 仿真。原四个专用入口继续可用。
 
 离线演示从隧道实走开始，可切换到实录换点、室内探索、返航、坡面和失败复盘。本机直接打开，无需启动 ROS。Git 克隆不含 `evidence/` 下的实录、图片、查看器和核验记录。[首页源码与还原方法](tools/inspect_scout/README.md#本地演示总入口)随工具保留。
 
@@ -12,7 +12,7 @@
 
 **2026-12-23 · 室内 30 秒返航对照。** 两次定高仿真在第 380 版读到同一输入。[默认档](evidence/replay/return30_01/README.md)失去连接，在距家 8.67 米处停车。[显式绕行档](evidence/replay/return_detour_01/RESULT.md)先后抵达两个实测枢纽，第 482 版重新接通整路，第 744 版回到初始位置和朝向，随后停稳。返航 10.90 米，其中倒车 8.70 米。[逐版核对](evidence/navigation/return_detour_actual01/README.md)显示本场只用到普通实测枢纽，专门的观察绕行未触发。实跑使用独立安装，主安装尚未重跑。见[两条命令](tools/SCOUT_DEMO.md#室内-30-秒返航对照)和[合入前复核](evidence/replay/detour_merge_review_01/README.md)。已发布检查点保留原版。
 
-**看实测轨迹与计划的区别。** [室内刚切换返航](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_indoor_v301.png) → [室内撤边停车](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_indoor_v380.png) · [隧道刚切换返航](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_tunnel_v301.png) → [隧道回到初姿](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_tunnel_v515.png)。这四张 RViz 总览重放同一批仿真归档的原始消息。紫线是实际行驶轨迹，白线是当帧核准的路线。[同批跟车页](evidence/replay/private_overview_release_02/diagnosis_01/README.md)在室内首张因两线重合而未通过。
+**[并排看返航实屏和十月点拖](evidence/visual/rviz_03/index.html)**。 [室内刚切换返航](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_indoor_v301.png) → [室内撤边停车](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_indoor_v380.png) · [隧道刚切换返航](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_tunnel_v301.png) → [隧道回到初姿](/mnt/data/scout_research_20261219/review02_private_overview_02/compact_tunnel_v515.png)。这四张 RViz 总览重放同一批仿真归档的原始消息。紫线是实际行驶轨迹，白线是当帧核准的路线。[同批跟车页](evidence/replay/private_overview_release_02/diagnosis_01/README.md)在室内首张因两线重合而未通过。12 月 23 日只加宽归档视图中的紫线，[四张跟车原屏与全图对照](evidence/replay/private_overview_release_03/review_01/README.md)均已核对。
 
 **室内探索，39 秒四组对照。** [覆盖曲线与四条实迹](evidence/visual/cross391_prep/cross391.png) · [同目标下的路线与实控](evidence/visual/cross391_prep/cross391_mechanism.png) · [逐帧核验](evidence/visual/cross391_prep/README.md)。本场采用沿途信息率选点时，两种求解器的实测面积积分均高于前沿选点。沿途稀疏路网的积分最高（2,664.11 m²·s），沿途完整格的末面积最大（114.69 m²）。每种组合仅运行一次，不能据此判断普遍优势或实时性。
 
@@ -30,6 +30,8 @@
 
 **[直接打开隧道 rolling 单臂复盘](evidence/visual/rolling_viewer.html)** · [操作说明和数据核验](tools/inspect_scout/README.md#tunnel120-仅-rolling-单臂--两次尾段缺分与停车)。在 **v502、v506** 查看两次远段方向分缺失。近段来自原始路径消息，未签发的远段按已存动作串还原。第七站之后车辆实际倒行 0.68 m，实测面积没有增加。
 
+**室内单目标失败复盘。** [Short26 总图](evidence/visual/short26/overview.png)与[逐拍核对](evidence/visual/short26/README.md)记录 888 次实姿回读。仿真车驶过 18.45 米，最后距目标 24.25 米，未进入指定闸区。实际执行中有 12 次同位往返转向。此场不能判断门洞可否通过。
+
 ## 在本机启动
 
 在 Jetson 的新终端加载主工作空间。新环境先按[安装与重建](#安装与重建)准备依赖。原始 bag、模型、场景和以下本机证据均不随 Git 分发。
@@ -39,6 +41,26 @@ cd /home/orin/Documents/ChatGPT/论文/scout_ws
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 ```
+
+启动前可先读各模式参数和执行一次静态预检。带星号的选项仅在对应模式生效。
+
+```bash
+ros2 launch scout_bringup scout.launch.py --show-args
+ros2 launch scout_bringup scout.launch.py check_only:=true
+```
+
+加上 `check_only:=true` 可检查下方任一模式的启动选项和 HT 主权重文件是否存在。回放还核对袋目录的 `metadata.yaml`，定高仿真核对 `scout_sim` 包，坡面仿真核对 Garage 启动文件和插件。检查不启动任何节点，不验证模型、GPU、完整场景、物理或执行器。另见[感知资产逐项检查](src/scout_perception/README.md#在新目录部署)和[仿真环境配置](src/scout_sim/README.md#换机设置)。
+
+```bash
+# 以下命令各自启动一个任务
+ros2 launch scout_bringup scout.launch.py
+ros2 launch scout_bringup scout.launch.py mode:=replay recording:=october
+ros2 launch scout_bringup scout.launch.py mode:=navigation scene:=indoor goal:=3.2,0,0
+ros2 launch scout_bringup scout.launch.py mode:=exploration scene:=tunnel policy:=pair
+ros2 launch scout_bringup scout.launch.py mode:=garage grade:=turn
+```
+
+默认回放使用本机域 85。定高仿真在域 77，坡面仿真在域 79。Garage 需先运行 `experiments/garage/build.sh`，其内部任务参数在统一入口名为 `garage_mode`，默认 `navigation`。其他参数及专用入口的示例见下表。
 
 **每次只选一条。** 在启动终端按 Ctrl+C，等整组退出再换场景。只关 RViz 时仿真可能继续运行。
 
@@ -77,7 +99,7 @@ source install/setup.bash
 | [Indoor 39 s 四组回执](evidence/exploration/tare_v31b_results/FOUR.md) | 每组一次，391 组同戳观测、390 次执行。Scout 积分 2,664.11112 m²·s，同格续用组 2,667.99496 m²·s。三组 TARE 的两个地形进程均在终帧锁止后异常退出，已全部回收。[Scout 的六个已测未驶中间站](evidence/visual/indoor391_hubs.png)均有后续实姿回读。 |
 | [Tunnel 120 s 四组](evidence/exploration/relay_child_results/FOUR.md) · [实走对照图](evidence/visual/relay120_four.png) | 基线与三种中继各有 1,201 组观测、1,200 个间隔。四组实测面积积分均为 11,277.70224 m²·s，末值均为 104.1152 m²，最后 89.4 s 无增长。中继从 v475 改变控制，各多倒行 0.68 m，未增加覆盖。第三组锁释放时刻无法还原，见[宿主说明](evidence/exploration/relay_child_results/HOST_TIMING.md)。 |
 | [Tunnel 旧试验截尾](evidence/exploration/tunnel120_v31a/interrupted.md) | v580 截止，57.9 s。v475–579 拒绝 105 次。[可见性分析](evidence/visual/tunnel475_visibility.png)只解释旧图 v475 的收益预测。无 120 s 积分，与新基线分开保存。 |
-| [Tunnel 最长可停段恢复](evidence/exploration/longest_results_01/RESULTS.md) | 独立闭环与历史保持组各一轮。多倒行 6.72 米，只多测到 2 格（0.0032 平方米），120 秒积分多 0.17856 平方米·秒，整场墙钟多 396.444 秒。第 685 版再次停发，尚未解决长期停滞。 |
+| [Tunnel 最长可停段恢复](evidence/exploration/longest_results_01/RESULTS.md) · [边界图](evidence/visual/tunnel_longest/boundary.png) · [轨迹和覆盖](evidence/visual/tunnel_longest/outcome.png) · [离线工具](tools/inspect_scout/closed_runs/LONGEST.md) | 独立闭环与历史保持组各一轮。多倒行 6.72 米，只多测到 2 格（0.0032 平方米），120 秒积分多 0.17856 平方米·秒，整场墙钟多 396.444 秒。第 685 版再次停发，尚未解决长期停滞。 |
 | [定时返航](evidence/visual/index.html#return) · [初始路径筛查](evidence/replay/return_review/SCREEN.md) | [20 秒触发](evidence/replay/return20_02/README.md)时室内和隧道均返回初姿并停稳，实走 6.76 m 和 4.07 m。隧道首次中断另存。[30 秒触发](evidence/replay/return30_01/README.md)时隧道实走 8.16 m 并停稳，室内从 v380 开始拒发，最终距家 8.67 m。四次起初都有完整计划。 |
 
 ## 在本机直接看 Scout 下坡
@@ -150,6 +172,10 @@ ros2 launch scout_bringup replay.launch.py
 **新版界面的归档复查**　[第 35 帧选择路点](evidence/replay/mission_display_01/v35.png) → [第 36 帧撤边并清空](evidence/replay/mission_display_01/v36.png) → [第 37 帧重连](evidence/replay/mission_display_01/v37.png) → [第 55 帧改线](evidence/replay/mission_display_01/v55.png)。这四张 RViz 截图来自原包点云、归档 GPU 地图与同戳导航回执。路线按原顺序重算并核对。图中原始点云保留了在线 GPU 预处理会去掉的车体回波。没有重新推理或控制车辆。[复查程序](tools/check_mission_display.py)加 `--check-only` 可离线检查，用 `--indoor` 切换到下文狭口记录。
 
 ### 十月实录的在线重算与换点
+
+**[两次原生点拖](evidence/visual/goal09/index.html)**。主安装第 09 次在第 41 帧同图接管并签发新路，自动计划 19 姿、1.10335 米，换点后 17 姿、0.67911 米。新目标为 (−0.57813, −5.57411) 米。两次目标不同，不能用计划长度比较性能。保留[逐点复核](evidence/replay/private_release_09/review_01/README.md)与[返航归档实屏](evidence/visual/rviz_03/index.html)。规划使用已存的 41 组 HT 和里程，未重跑感知，车辆未执行。
+
+**12 月 23 日，RViz 原生点拖。** [第 41 帧初算](/mnt/data/scout_research_20261219/review02_private_goal_08/before.png)有 19 个姿态、1.10335 米的自动计划。[点拖后](/mnt/data/scout_research_20261219/review02_private_goal_08/after.png)目标移到 (−0.63967, −5.60488) 米，自动锁定解除，仍在原图重算。终姿连接未通过，旧白线清空。紫线始终是录制轨迹，车辆没有执行。此次[原生交互核验](evidence/replay/private_release_08/review_01/README.md)使用旧独立安装和已存的 41 组 HT 与里程，未重跑感知。此前[一次等待超时](evidence/replay/private_release_07/timeout_01/README.md)未产生输入。下文另列原始点云在线回放和早期话题换点。
 
 `recording:=october` 读取 10 月 28 日的 Helios 点云、同包静态变换、URDF 和 ENU 定位。按点云头戳插值，未逐点去畸变。默认用 `goal:=auto` 锁定首次核准的目标。依据既有记录选择第 22 帧停留，便于观察和换点。换点只改变规划，位姿始终来自实录。运行速度受 GPU 和逐帧导航回执限制。
 

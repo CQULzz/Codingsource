@@ -5,7 +5,7 @@ import numpy as np
 import cupy as cp
 import torch
 from . import upstream as native
-from .runtime import resolve_variance_profile
+from .runtime import mapper_weights, resolve_variance_profile
 
 
 class Pipeline:
@@ -22,7 +22,7 @@ class Pipeline:
         torch.backends.cudnn.allow_tf32 = False
         torch.backends.cuda.matmul.allow_tf32 = False
         source = native.sources119(Path(assets).resolve())
-        aux = Path(assets) / native.BASE / '../../config/core/weights.dat'
+        aux = mapper_weights(assets)
         self.mapper = native.make_mapper(source, Path(__file__).with_name('mapper.json').read_bytes(),
                                          aux.read_bytes(), cp, np)
         self.simulation = simulation

@@ -20,12 +20,9 @@ from tf2_msgs.msg import TFMessage
 from rclpy.serialization import deserialize_message
 
 from . import bag
-from .runtime import BAG, RAW
+from .runtime import BAG, OCTOBER_BAG, OCTOBER_METADATA_SHA256, OCTOBER_DB_SHA256
 
 
-OCTOBER_BAG = RAW / "Documents/Codex/2026-12-13/a-b-top1-top6-3" / "work/scout_review/oct_motion_v1" / "rosbag2_2026_10_28-17_00_43"
-OCTOBER_METADATA_SHA256 = "8d27088c649999fee007f2c3f17d254ce01194a7fdd1d28f2437d52e51ddf464"
-OCTOBER_DB_SHA256 = "8fac896f53e448c14205160e2d3772ce29e354516dbc048129fce3b693f8d7e7"
 OCTOBER_FRAMES = 358
 OCTOBER_ODOMETRY = 377
 

@@ -16,7 +16,7 @@ from launch.substitutions import LaunchConfiguration as LC
 from launch_ros.actions import Node
 import yaml
 
-from .launch_system import rviz_environment, share
+from .launch_system import check_inputs, rviz_environment, share
 
 
 # Registered forward and reverse starts on the same physical strip of Garage.
@@ -119,7 +119,7 @@ def garage_view(grade="none"):
     return data
 
 
-def prepare(context):
+def prepare(context, *, check_only=False, check_files=False):
     if "incremental_low" in context.launch_configurations:
         raise ValueError("incremental_low is unavailable in Garage")
     if any(key in context.launch_configurations for key in ("return_after_s", "relay_profile", "return_profile")):
@@ -161,6 +161,10 @@ def prepare(context):
         evidence = str(Path(evidence).expanduser().absolute())
         if Path(evidence).exists():
             raise FileExistsError(f"Choose a new sim_record_dir, already exists: {evidence}")
+    if check_only or check_files:
+        report = check_inputs(context, mode="garage", check_only=check_only)
+        if check_only:
+            return report
     env = dict(ROS_DOMAIN_ID="79", ROS_LOCALHOST_ONLY="1", RMW_IMPLEMENTATION="rmw_cyclonedds_cpp",
                PYTHONDONTWRITEBYTECODE="1", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
                CUPY_CACHE_DIR=str(folder / ".build/cupy_cache"),
@@ -184,7 +188,7 @@ def prepare(context):
     # Exactly one adapter supplies the planner, GPU processing, physics, vehicle
     # markers, trajectory, recorder and the only execution path.
     args = {key: cfg(key) for key in ("mode", "spawn", "goal", "policy", "max_frames", "hold",
-                                      "direction_audit", "prefix_profile")}
+                                      "direction_audit", "prefix_profile", "weights")}
     if grade in GRADES:
         args.update(GRADES[grade])
     if args["goal"] == "manual":
@@ -195,8 +199,10 @@ def prepare(context):
     return actions
 
 
-def garage():
+def garage(*, check_only=False, check_files=False):
+    from scout_perception.runtime import WEIGHTS
     return LaunchDescription([
+        DeclareLaunchArgument("weights", default_value=str(WEIGHTS)),
         DeclareLaunchArgument("domain_id", default_value="79"),
         DeclareLaunchArgument("use_sim_time", default_value="true"),
         DeclareLaunchArgument("rviz", default_value="true"),
@@ -220,5 +226,5 @@ def garage():
             {"none": "160", "down": "320", "up": "320", "turn": "320"})),
         DeclareLaunchArgument("sim_record_dir", default_value="auto",
                               description="New Garage run directory, or auto to create a unique one"),
-        OpaqueFunction(function=prepare)
+        OpaqueFunction(function=prepare, kwargs={"check_only": check_only, "check_files": check_files})
     ])

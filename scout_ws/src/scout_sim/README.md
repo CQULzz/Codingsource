@@ -25,17 +25,40 @@
 
 ## 本机构建与复验
 
-在 `scout_ws` 中执行。复用本机离线 Gazebo 11.10.2、项目归档中的模型、光线表和 CUDA sm_87 射线求交。CMake 缓存变量 `SCOUT_WORK` 和 `SCOUT_ARCHIVE` 对应 launch 的 `sim_workspace` 与 `sim_archive`。默认值为 `/mnt/data/lzz/Orin/workspace` 和 `/mnt/data/lzz/Scout_project/home/lzz`。依赖 ROS 2 Humble、nvcc、现有 ARM64 Gazebo 和 gazebo_ros overlay。无需在系统安装 Gazebo。SDK 或档案缺失时，可在单独回放构建中跳过本包。
+本包已带齐 Scout 插件的 C++ 和 CUDA 源码，见[来源与散列](PROVENANCE.md)。构建无需原研究目录、归档或场景。外部开发环境为 Ubuntu 22.04 ARM64、ROS 2 Humble、CMake 3.18 及以上、C++17、Eigen3、pkg-config、Gazebo Classic 11 开发环境和支持 sm_87 的 CUDA Toolkit。当前 SDK 依赖 Orin 的 sim_arm64 目录布局。回放不需要仿真时，可在单独的构建中跳过本包。
+
+### 换机设置
+
+|配置|优先顺序与含义|
+|---|---|
+|Gazebo SDK|构建使用 CMake 缓存 SCOUT_WORK，首次默认读同名环境变量。运行按 `sim_workspace`、`SCOUT_WORK`、`/mnt/data/lzz/Orin/workspace` 依次取值。指向包含 `sim_arm64` 的父目录。|
+|CUDA|构建使用 CMake 缓存 CUDA_ROOT，首次默认读同名环境变量。运行读取 `CUDA_ROOT`，默认 `/usr/local/cuda`。|
+|仿真资产|仅在运行时读取。显式 `sim_archive` 优先，依次回退到非空的 `SCOUT_ARCHIVE`、`SCOUT_ASSETS`、`SCOUT_DATA_ROOT`、`/mnt/data/lzz/Scout_project/home/lzz`。单独设置 SCOUT_ARCHIVE 不改变感知权重目录。|
+
+以下命令在工作空间根目录执行。先把示例路径换成本机的绝对路径。显式的 `-D` 可覆盖上次构建缓存。运行时的参数独立于 CMake 缓存。环境变量需在启动终端设置。
 
 ```bash
 source /opt/ros/humble/setup.bash
-CCACHE_DISABLE=1 CXX=/usr/bin/g++ colcon build --symlink-install --packages-select scout_sim
+export SCOUT_WORK=/path/to/workspace
+export SCOUT_ARCHIVE=/path/to/archive
+export CUDA_ROOT=/usr/local/cuda
+CCACHE_DISABLE=1 CXX=/usr/bin/g++ colcon build --symlink-install --packages-select scout_sim \
+  --cmake-args -DSCOUT_WORK="$SCOUT_WORK" -DCUDA_ROOT="$CUDA_ROOT"
 source install/setup.bash
 export ROS_DOMAIN_ID=77 ROS_LOCALHOST_ONLY=1
-ros2 launch scout_sim sim.launch.py scene:=indoor
+ros2 launch scout_sim sim.launch.py scene:=indoor \
+  sim_archive:="$SCOUT_ARCHIVE" sim_workspace:="$SCOUT_WORK"
 ```
 
-另一个终端同样 source 并导出两个环境变量。待初始静止后运行 `ros2 run scout_sim verify_sim.py --scene indoor --output /tmp/indoor.json`。此验收程序会发布一条给定路径，只用于独立仿真，禁止与其他路径发布者同时运行。Tunnel 验收需要重启仿真并将两处场景都改为 `tunnel`。结束使用 Ctrl+C。
+`$SCOUT_WORK/sim_arm64` 下的 `prefix` 提供 Gazebo 11 头、库、pkg-config、gzserver、插件与 sun 模型，`sysroot/usr` 提供 SDFormat 9、Ignition 与相关依赖，`ros_overlay/install` 提供 gazebo_ros 和 gazebo_msgs。保留本地 `offline_models` 目录。SDK 内的 pkg-config 文件、软链接及运行库有可能记录原安装前缀。新主机要配置匹配本机路径和架构的 SDK，仅搬动文件夹可能不足。当前插件使用固定的 CUDA sm_87、ARM64 库目录和 Python 3.10 消息包布局。
+
+`$SCOUT_ARCHIVE` 下需要以下运行资产。可以只提供对应场景及共用车模，保持相对目录结构。启动前检查场景和标定表是否符合 setup.json 的散列。
+
+- `TARE_maps/CMU_AEDE/src/vehicle_simulator/mesh/<scene>/` 下的 `model.config`、`model.sdf`、`meshes/<scene>.dae` 及模型引用资源。
+- `Documents/Codex/2026-12-13/a-b-top1-top6-3/work/night_1215/env/<scenario>/scenario/` 下的 `setup.json`、`scout.world`、`rays.bin`。Indoor 使用 `qcap_in_q2`，Tunnel 使用 `longthrough_tu_a1`。
+- `Documents/Codex/2026-12-13/a-b-top1-top6-3/work/scout_review/scout_urdf/meshes/` 下由 scout.world 指定的车模文件。启动器在临时副本中重写 URI，不修改输入。
+
+另一个终端加载相同的 ROS 和工作空间环境，执行 `export ROS_DOMAIN_ID=77 ROS_LOCALHOST_ONLY=1`。待初始静止后运行 `ros2 run scout_sim verify_sim.py --scene indoor --output /tmp/indoor.json`。此验收程序会发布一条给定路径，只用于独立仿真，禁止与其他路径发布者同时运行。Tunnel 验收需要重启仿真并将两处场景都改为 `tunnel`。结束使用 Ctrl+C。
 
 总入口需构建全工作空间。示例在一次新运行中保留本次 Gazebo 网格和所有实测位姿。默认启动不落盘。若手工指定 `sim_record_dir`，使用尚不存在的目录。网格仅供运行结束后独立审计，规划器只读实时观测。终端运行时无需显示设备，Gazebo 的 X 窗口警告不影响 CUDA 求交。
 
@@ -56,9 +79,9 @@ ros2 launch scout_bringup navigation.launch.py scene:=indoor goal:=3.2,0.0,0.0 v
 ros2 launch scout_bringup exploration.launch.py scene:=tunnel policy:=pair variance_profile:=cmu rviz:=true
 ```
 
-## 复用来源
+## Garage 的独立依赖
 
-`src/ros_port.cpp` 改自原工程 `Documents/Codex/2026-12-13/a-b-top1-top6-3/outputs/coverage_lab/night/ros_port.cpp`，改用本次启动的独立命名空间。CMake 直接只读编译同目录的 `world.cpp`、`bvh.cu` 和依赖头。场景引用 `TARE_maps/CMU_AEDE/src/vehicle_simulator/mesh`、原工程 `work/night_1215/env` 的世界及传感器标定、`work/scout_review/scout_urdf` 车体。未使用历史行车记录或未来点云。原始资产及许可边界保持不变。
+本包的 `libscout_aede.so` 只处理 Indoor 和 Tunnel 定高运动。Garage 在源码树下另行运行 `experiments/garage/build.sh`，复用本包的射线源码并构建 `.build/libgarage_aede.so`。它使用本机域 79，主入口可用 `SCOUT_GARAGE_DIR` 指定工作空间中的 `experiments/garage` 目录。构建脚本会用原生 Garage DAE 做接地测试。运行还需 Garage 模型、qcap_in_q2 的车模和光束表，以及显示车体时使用的 `scout_sensor_rack_local.urdf`。保留工作空间源码供执行器与启动记录使用。只构建本包不会生成 Garage 插件。
 
 ## 选择性保存控制回执
 

@@ -124,7 +124,8 @@ def test_turn_uses_one_goal_on_the_recorded_grade(visual, tmp_path):
     child, = (a for a in jobs if isinstance(a, IncludeLaunchDescription))
     args = {k: perform_substitutions(ctx, v) if not isinstance(v, str) else v
             for k, v in child.launch_arguments}
-    assert args == dict(mode="navigation", spawn="slope", spawn_xyz="40,39,3.17",
+    assert args == dict(mode="navigation", weights=ctx.launch_configurations["weights"],
+                        spawn="slope", spawn_xyz="40,39,3.17",
                         spawn_yaw="1.5707963267948966", goal="3.2,2.4,0", max_frames="320",
                         policy="pair", prefix_profile="probe", direction_audit="false",
                         sim_record_dir=str(tmp_path/"unopened"), show_vehicle=visual, hold=visual)
