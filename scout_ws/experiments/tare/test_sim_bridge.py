@@ -228,24 +228,34 @@ def staged(monkeypatch, tmp_path, indoor_recording):
     from sim_native import ROOT
     addons = ROOT/'evidence/sim/tunnel_120_capture'
     planner = 'src/scout_navigation/scout_navigation/node.py'
-    sealed = ROOT / 'evidence/exploration/tunnel120_study/build_frozen' / planner
-    require_files(addons / 'stage.py', addons / 'trial_order.py', addons / 'stage_planner.py', sealed)
-    ctl = runpy.run_path(str(addons/'stage.py'))['render'](ROOT/'src/scout_sim/scripts/execute_path.py')
-    assert b'SCOUT_SIM_OBSERVATION_LIMIT' in ctl and b'locked' in ctl
+    executor = 'src/scout_sim/scripts/execute_path.py'
+    sealed = ROOT / 'evidence/exploration/tunnel120_study/build_frozen'
+    require_files(addons / 'stage.py', addons / 'budget.py', addons / 'trial_order.py',
+                  addons / 'stage_planner.py', sealed / planner, sealed / executor)
     hooks = ModuleType('scout_navigation.trial_order')
     exec((addons/'trial_order.py').read_bytes(),vars(hooks))
     monkeypatch.setitem(sys.modules,'scout_navigation.trial_order',hooks)
     staged = dict(__name__='scout_navigation.staged_test',__package__='scout_navigation')
-    # The historical journal has a source pin. Exercise it on its exact
-    # Git input and verify equality to the independently sealed instrument.
+    # Both historical instruments pin their sources. Render the exact Git
+    # inputs and check that the current sources are rejected if they differ.
     import subprocess
     revision = "e02d034a8ebeba1418e193d57a8fade798ea6d51"
     if not any((folder / ".git").exists() for folder in (ROOT, *ROOT.parents)):
-        pytest.skip("Requires the research Git history for the frozen planner")
+        pytest.skip("Requires the research Git history for the frozen controller and planner")
     check = subprocess.check_output(["git", "cat-file", "--batch-check"], cwd=ROOT,
                                     input=(revision + "\n").encode())
     if check.strip() == (revision + " missing").encode():
-        pytest.skip("Requires the original e02d034 planner commit")
+        pytest.skip("Requires the original e02d034 controller and planner commit")
+    original = tmp_path/'execute_path.py'
+    original.write_bytes(subprocess.check_output(
+        ['git', 'show', revision+':'+executor], cwd=ROOT))
+    instrument = runpy.run_path(str(addons/'stage.py'))['render']
+    if (ROOT/executor).read_bytes() != original.read_bytes():
+        with pytest.raises(ValueError, match='review new executor source'):
+            instrument(ROOT/executor)
+    ctl = instrument(original)
+    assert b'SCOUT_SIM_OBSERVATION_LIMIT' in ctl and b'locked' in ctl
+    assert ctl == (sealed / executor).read_bytes()
     frozen = tmp_path/'node.py'
     frozen.write_bytes(subprocess.check_output(
         ['git', 'show', revision+':'+planner], cwd=ROOT))
@@ -254,7 +264,7 @@ def staged(monkeypatch, tmp_path, indoor_recording):
         with pytest.raises(ValueError, match='review the planner source'):
             render(ROOT/planner)
     src = render(frozen)
-    assert src == sealed.read_bytes()
+    assert src == (sealed / planner).read_bytes()
     exec(src,staged)
     return staged
 

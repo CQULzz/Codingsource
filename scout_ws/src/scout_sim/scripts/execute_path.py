@@ -84,7 +84,10 @@ class Execution(Node):
         self.step = self.create_publisher(JointTrajectory, 'planar_trajectory', 2)
         self.entity = self.create_client(GetEntityState, 'get_entity_state')
         self.odom_pub = self.create_publisher(Odometry, '/scout/odom', LATCH)
-        self.cloud_pub = self.create_publisher(PointCloud2, '/scout/points', LATCH)
+        # The planner ACK can precede delivery to the audit reader. Retain
+        # a bounded cloud history for DDS retransmission, never for motion.
+        cloud_qos = QoSProfile(depth=8, durability=DurabilityPolicy.TRANSIENT_LOCAL) if self.sync else LATCH
+        self.cloud_pub = self.create_publisher(PointCloud2, '/scout/points', cloud_qos)
         self.tf = TransformBroadcaster(self)
         self.status_pub = self.create_publisher(String, '/scout/execution_status', LATCH)
         self.route, self.index, self.path_time = [], 0, -1

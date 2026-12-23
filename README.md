@@ -1,10 +1,16 @@
-> **[中文交接手册](HANDOFF.md)** · **[Scout ROS 2 统一程序 · 构建与启动](ROS2.md)**　[工作空间](scout_ws/README.md) · [演示手册](scout_ws/tools/SCOUT_DEMO.md)。以下保留原项目历史说明。
+> **[中文交接手册](HANDOFF.md)** · **[Scout ROS 2 统一程序 · 构建与启动](ROS2.md)** · [工作空间](scout_ws/README.md) · [演示手册](scout_ws/tools/SCOUT_DEMO.md)。
+
+从仓库根目录运行 `./scout --help`。回放录制用 `./scout build replay`，仿真导航和探索用 `./scout build`。外置权重、录制和场景的准备方法见[运行说明](ROS2.md)。
+
+已有同一次仿真的任务记录和实体轨迹时，无需安装 ROS 或构建工作空间。使用 `./scout audit --help` 查看核验参数，使用 `./scout view --events nav.jsonl --trajectory nav/trajectory.jsonl --output nav.html` 生成可离线打开的交互页面。把示例路径换成自己的文件，输出文件须为新文件。
+
+以下保留原项目的历史说明。
 
 # Scout 复杂地形导航与未知环境探索
 
 **激光雷达已经扫到了岔路，Scout 还没开进去。能否提前判断该从哪个方向进入、能否安全通过，以及通过后还能去哪里？** 本项目围绕这个问题研究两种共用一张任务地图的方法。导航负责从当前位姿找到可执行的路径，探索负责在未知环境中选择值得前往的下一个位姿。
 
-**当前进度**　[XYθ 离线原型](research/xytheta_prototype/README.md)已能在合成场景中建图、选路和重新选点。现有 ROS 2 工程提供感知、仿真和路径跟踪组件。新算法尚未接成可统一启动的 ROS 2 系统。下文将研究假设与已有证据分开说明。
+**历史原型进度（[当前统一入口](ROS2.md)）**　[XYθ 离线原型](research/xytheta_prototype/README.md)已能在合成场景中建图、选路和重新选点。现有 ROS 2 工程提供感知、仿真和路径跟踪组件。新算法尚未接成可统一启动的 ROS 2 系统。下文将研究假设与已有证据分开说明。
 
 ## 研究思路与候选创新点
 

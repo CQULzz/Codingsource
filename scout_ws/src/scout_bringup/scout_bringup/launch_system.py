@@ -308,7 +308,7 @@ def sim_source(context):
     return [
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(share("scout_perception", "launch", "perception.launch.py")),
-            launch_arguments={"source": "sim", "weights": LC("weights"),
+            launch_arguments={"source": "sim", "sync_nav": "true", "weights": LC("weights"),
                               "variance_profile": LC("variance_profile"),
                               "terrain_profile": LC("terrain_profile"), "use_sim_time": "true"}.items()),
         IncludeLaunchDescription(

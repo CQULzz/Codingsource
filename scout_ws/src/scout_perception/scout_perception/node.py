@@ -53,11 +53,10 @@ class Perception(Node):
         self.count = 0
         qos = QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL)
         # A navigation ACK does not guarantee that a slower independent
-        # recorder has received the same large map. Keep a bounded history
-        # only for synchronised bag replay. Live and simulation streams are
-        # still latest-only, as are the other output topics.
+        # recorder has received the same map. Keep eight samples on
+        # synchronised replay and simulation. Only replay waits for ACKs here.
         ht_qos = (QoSProfile(depth=8,durability=DurabilityPolicy.TRANSIENT_LOCAL)
-                  if self.source=='bag' and self.sync_nav else qos)
+                  if self.sync_nav else qos)
         self.ht = self.create_publisher(GridMap,'/scout/ht',ht_qos)
         self.elevation = self.create_publisher(PointCloud2,'/scout/elevation',qos)
         self.get_logger().info('Loading CUDA mapper and original HT8 weights. First NVRTC compilation may take a minute.')

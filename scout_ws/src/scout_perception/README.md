@@ -64,7 +64,7 @@ src/scout_perception/probe.sh --name run01 --frames 64 --every 1 | tee evidence/
 
 `source:=sim` 只接收同戳 map 端点、逐束世界光心和姿态，不二次变换，不覆盖已有点云、时钟、TF 和位姿。仿真固定高度平地规则仅用于 Indoor/Tunnel。传感器不生成起点先验。过期地面不向后继规划器提供直接支撑或分数。只有导航层知道仿真起点先验。
 
-`/scout/ht` 使用可靠、transient local 的标准 GridMap。同步真实回放的 HT 发布历史深度为 8，仿真和非同步流为 1。中心对齐 4 cm，边长 241 格。层数组为 Eigen 列主序，`np.asarray(data).reshape(241,241).T` 后索引为世界 −x、−y。方向 s0 至 s7 从 +x 逆时针每 45°，参考点在车体前缘。车头偏移由规划端施加一次。原生诊断 NPZ 保留完整输出张量，ROS 将未满足 `v & ph & ~ob` 的概率置 NaN。
+`/scout/ht` 使用可靠、transient local 的标准 GridMap。设置 `sync_nav:=true` 时，HT 发布历史深度为 8，其他情况为 1。统一入口的同步回放以及 Indoor 和 Tunnel 同步仿真均启用该选项。仿真由执行器等待回执，感知不会额外等待。中心对齐 4 cm，边长 241 格。层数组为 Eigen 列主序，`np.asarray(data).reshape(241,241).T` 后索引为世界 −x、−y。方向 s0 至 s7 从 +x 逆时针每 45°，参考点在车体前缘。车头偏移由规划端施加一次。原生诊断 NPZ 保留完整输出张量，ROS 将未满足 `v & ph & ~ob` 的概率置 NaN。
 
 | 层 | 含义 |
 | --- | --- |

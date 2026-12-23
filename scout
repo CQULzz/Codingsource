@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
 set -eo pipefail
-cd "$(dirname "$(realpath "$0")")/scout_ws"
+workspace="$(dirname "$(realpath -- "$0")")/scout_ws"
 usage() {
   echo "Usage: ./scout build [replay|all|garage] | args | check [MODE] [key:=value ...] | MODE [key:=value ...]"
+  echo "       ./scout audit --mode navigation|exploration|return --events FILE --trajectory FILE [--goal X Y YAW] [--require-outside-prior]"
+  echo "       ./scout view --events FILE --trajectory FILE --output NEW.html"
+  echo "       Optional audit limits: --sim-speed MPS --sim-turn-rate RADPS"
+  echo "Offline tools run from the caller's directory. Use audit --help or view --help for details."
   echo "MODE: replay, navigation, exploration, garage. No arguments runs a replay preflight."
 }
-case ${1:-check} in help|-h|--help) usage; exit 0;; esac
+case ${1:-check} in
+  help|-h|--help) usage; exit 0;;
+  audit|view)
+    tool=check_mission.py
+    if [[ $1 == view ]]; then tool=mission_viewer.py; fi
+    shift
+    exec /usr/bin/python3 -I -B "$workspace/tools/$tool" "$@"
+    ;;
+esac
+cd "$workspace"
 if [[ ! -r /opt/ros/humble/setup.bash ]]; then echo "ROS 2 Humble required" >&2; exit 1; fi
 source /opt/ros/humble/setup.bash
 export ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp

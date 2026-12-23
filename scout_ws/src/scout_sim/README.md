@@ -4,7 +4,7 @@
 
 | 接口 | 约定 |
 | --- | --- |
-| `/scout/points` | sensor_msgs/PointCloud2，可靠、transient_local，深度 1。原始逐束命中已变换到 map，勿重复变换。小端每点 40 B，x/y/z float32，beam_id/offset_ns uint32，origin_x/y/z float32，range float64。每束世界坐标原点随运动变化，发射时间 = header.stamp − 100 ms + offset_ns。无 intensity。 |
+| `/scout/points` | sensor_msgs/PointCloud2，可靠、transient_local，同步时深度 8，异步时深度 1。原始逐束命中已变换到 map，勿重复变换。小端每点 40 B，x/y/z float32，beam_id/offset_ns uint32，origin_x/y/z float32，range float64。每束世界坐标原点随运动变化，发射时间 = header.stamp − 100 ms + offset_ns。无 intensity。 |
 | `/scout/odom` | nav_msgs/Odometry，可靠、transient_local，深度 1，map → base_footprint，与点云及动态 TF 同戳，末时刻位姿。起点 x=y=yaw=0，z 为场景底面。 |
 | `/scout/path` | nav_msgs/Path，map 米制，四元数为车头方向，允许同位置转向与倒车。可靠、transient_local，深度 1。header.stamp 使用发令时的仿真时间。空路径撤销。 |
 | `/scout/execution_status` | std_msgs/String JSON，可靠、transient_local，深度 1，state 取 idle、tracking、reached、rejected、stopped 或 fault。 |
@@ -18,6 +18,8 @@
 建议 include 时传 `sim_sync_nav:=true sim_nav_timeout:=30.0`。第一帧从静止开始。同步模式等待可靠、transient_local、深度 1 的 `/scout/navigation_status` JSON 中的 `stamp_ns` 与当前观测完全一致。每个观测须回复，包括无解或待目标。运动还要求本帧已收到同戳 `/scout/path`，无解发空路径。等待超过 `sim_nav_timeout` 墙秒则撤销路径，只发零位移步获取下一帧。同步时不要隔帧丢弃感知输入。独立模式默认 `sim_sync_nav:=false`，只需一次有效路径。
 
 每次发送后要收到同戳的 /clock、Gazebo 原始里程和点云，并核对实体查询。超过 `sim_feedback_timeout:=3.0` 墙秒没有回执，停止发步，不重发动作。独立模式新路径允许的最大戳差由 `sim_max_path_age:=3.0` 仿真秒控制。`sim_step_period:=0.1` 为两次发步的最小墙秒间隔，增大可限帧，物理步进始终是 0.1 仿真秒。默认 `sim_speed:=0.6` 米每秒，`sim_turn_rate:=1.2` 弧度每秒。
+
+同步仿真中，执行器发布的 `/scout/points` 保留最近 8 帧，供 DDS 重传。统一导航和探索入口同时向感知传入 `sync_nav:=true`，使 `/scout/ht` 也保留最近 8 帧。两路仍使用可靠传输和 transient local。非同步启动的两路默认仍只保留 1 帧。路径、里程、执行回执与控制许可条件不变。控制器已收到同戳计划不能证明独立审计也已收全，验收时需逐项核对。
 
 同步启动会检查 `scout_perception` 是否已订阅点云和里程，`scout_planner` 是否已订阅 HT 与里程，并检查同域路径和导航状态发布者数量。RViz 和审计器不能单独触发首帧。上层总入口使用 `sim_nav_timeout:=120.0`，为 Orin 首次 CuPy 编译预留时间。
 

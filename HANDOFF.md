@@ -1,6 +1,6 @@
 # Scout ROS 2 项目交接手册
 
-2026-12-23 · 适用于分支 `codex/scout-ros2-20261223` · [实测代码 bd88929](https://github.com/CQULzz/Codingsource/commit/bd889291353dceea6f6f74265977409d8e0799e2)
+2026-12-24 更新 · 适用于分支 `codex/scout-ros2-20261223` · [12 月 23 日原始验收代码 bd88929](https://github.com/CQULzz/Codingsource/commit/bd889291353dceea6f6f74265977409d8e0799e2)
 
 **接手第一件事是复现 22 帧回放，再用 Indoor 验证定点导航和返航。** 三项均在配好依赖的 Jetson Orin 上从干净克隆跑过。适用范围为录制数据和仿真。仓库没有实车底盘驱动，回放不发车控命令。此页记录发布版，根目录 README 下半部分为更早的研究原型说明。
 
@@ -34,46 +34,71 @@ git log -1 --oneline
 | 场景与车模 | `SCOUT_ARCHIVE` 或 `sim_archive:=` | 需要 CMU AEDE 场景、车体及雷达资源。详见[仿真依赖](scout_ws/src/scout_sim/README.md) |
 | 实验档案 | `scout_ws/evidence/` 和原机数据盘 | 大型归档独立移交。仓库中的历史报告链接可能指向本机文件，缺少这些文件不影响源码构建 |
 
-模型、录制、SDK、实验原件与账号凭据不随本次源码发布。换机时先按上表补齐对应任务的依赖。下列命令按原机默认路径编写，改用外置文件时，预检和运行都传同一组路径。
+模型、录制、SDK、实验原件与账号凭据不随本次源码发布。换机时先按上表补齐对应任务的依赖。按[运行说明中的配置示例](ROS2.md#获取代码和配置资产)设置环境变量。在同一终端保留 `HT` 和 `BAG`，预检和实跑都显式传入这两个资产的绝对路径。只做仿真时无需准备 `BAG`。
 
 ## 3. 构建与预检
+
+以下为完整五包流程。仅做回放时将首行替换为 `./scout build replay`，跳过两项仿真预检。只做仿真时跳过录制预检。
 
 ```bash
 ./scout build
 ./scout args
-./scout check replay recording:=october
-./scout check navigation scene:=indoor goal:=1.2,0,0
-./scout check exploration scene:=indoor policy:=pair_path_ticks return_after_s:=3
+./scout check replay recording:=october weights:="$HT" bag:="$BAG"
+./scout check navigation scene:=indoor goal:=1.2,0,0 weights:="$HT"
+./scout check exploration scene:=indoor policy:=pair_path_ticks return_after_s:=3 weights:="$HT"
 ```
 
-完整构建应显示五包完成。只有录制数据时用 `./scout build replay`，跳过仿真任务。Garage 额外执行 `./scout build garage` 和 `./scout check garage grade:=turn`。预检不启动节点或推理，完整资产核验见[感知部署说明](scout_ws/src/scout_perception/README.md)。
+完整构建应显示五包完成。Garage 额外执行 `./scout build garage` 和 `./scout check garage grade:=turn weights:="$HT"`。预检不启动节点或推理，完整资产核验见[感知部署说明](scout_ws/src/scout_perception/README.md)。
+
+`./scout` 只在自身进程中加载 ROS。要在当前终端运行下列独立文件检查，需显式加载 Humble 和本次安装。按任务选择最后两行中的一行。十月检查默认读取并校验整个数据库，可能需要较长时间。
+
+```bash
+source /opt/ros/humble/setup.bash
+source scout_ws/install/local_setup.bash
+python3 -B -m scout_perception.check_assets --source bag --recording october --weights "$HT" --bag "$BAG"
+python3 -B -m scout_perception.check_assets --source sim --weights "$HT"
+```
 
 ## 4. 三项实跑验收
 
-在同一 Bash 终端依次运行。脚本仅允许本机 ROS 通信，Indoor 和 Tunnel 共用域 77，Garage 用域 79，回放默认域 85，本次回放用 97。避免在同一域并行跑任务。每轮使用新目录，确保磁盘空间足够。以下输出保存在用户主目录，可将第一行改成数据盘目录。
+在同一 Bash 终端依次运行。脚本仅允许本机 ROS 通信，Indoor 和 Tunnel 共用域 77，Garage 用域 79，回放默认域 85，本次回放用 97。避免在同一域并行跑任务。每轮使用新目录，确保磁盘空间足够。以下输出保存在用户主目录，可将第一行改成数据盘目录。请使用绝对路径。`record` 指向新文件，`sim_record_dir` 指向尚未创建的同级目录。请勿把 `record` 放在 `sim_record_dir` 下。新版示例设置 `SCOUT_SIM_TRACE_RECEIPTS=1`，使同步仿真把所用的导航回执写入轨迹。
 
 ```bash
 OUT="$(mktemp -d "$HOME/scout-acceptance.XXXXXXXX")"
 echo "$OUT"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-./scout replay recording:=october domain_id:=97 max_frames:=22 hold:=false rviz:=false record:="$OUT/replay.jsonl"
+export SCOUT_SIM_TRACE_RECEIPTS=1
+./scout replay recording:=october weights:="$HT" bag:="$BAG" domain_id:=97 max_frames:=22 hold:=false rviz:=false record:="$OUT/replay.jsonl"
 ```
 
 回放应在 22 帧后自行退出。首帧可能因 CUDA 编译等待数十秒。检查日志中 GPU 设备、同戳规划回执和结束帧。下两项需分别在停稳后按 Ctrl+C，等待节点退出再运行下一项。可在另一终端用 `tail -f` 查看对应的 `trajectory.jsonl`，将 `$OUT` 替换为上面打印的路径。
 
 ```bash
-./scout navigation scene:=indoor goal:=1.2,0,0 rviz:=false \
+./scout navigation scene:=indoor goal:=1.2,0,0 weights:="$HT" rviz:=false \
   record:="$OUT/nav.jsonl" sim_record_dir:="$OUT/nav"
 ```
 
 确认车心位于 (1.2, 0)，航向为 0，导航回执 `at_final_goal=true` 且执行器 `reached`。短段到达单独出现时仍可能未完成最终目标。
 
 ```bash
-./scout exploration scene:=indoor policy:=pair_path_ticks return_after_s:=3 rviz:=false \
+./scout exploration scene:=indoor policy:=pair_path_ticks return_after_s:=3 weights:="$HT" rviz:=false \
   record:="$OUT/return.jsonl" sim_record_dir:="$OUT/return"
 ```
 
 等车辆离开起点并返回，观察连续静止回读。这里的 3 秒是启动此次返航测试的仿真时间阈值。默认 `return_after_s:=0` 关闭定时返航。正常长程任务按需要另设时限。
+
+**新版本的离线核验入口。** 以下命令沿用上面的 `OUT`，在两场仿真停稳且全部进程退出后执行。将导航记录与同一轮的实体轨迹配对，返航使用另一组文件。需要系统 Python 3，无需启动 ROS。只在新版分支提供这两个入口，旧版验收命令和原机实测数据保留在下方。
+
+```bash
+./scout audit --mode navigation --events "$OUT/nav.jsonl" \
+  --trajectory "$OUT/nav/trajectory.jsonl" --goal 1.2 0 0
+./scout audit --mode return --events "$OUT/return.jsonl" \
+  --trajectory "$OUT/return/trajectory.jsonl"
+./scout view --events "$OUT/return.jsonl" --trajectory "$OUT/return/trajectory.jsonl" \
+  --output "$OUT/return.html"
+```
+
+打开 `$OUT/return.html` 查看过程。重复生成时需换用新文件名。返航核验要求有去程、返航切换、回程和停稳的证据。两项短程任务均未驶出 3 米先验，不能加测 `--require-outside-prior` 并据此宣称已在圈外通行。退出码、相对路径和限制见[运行说明](ROS2.md)。核验记录不完整时，请保留原始文件排查。
 
 **两场退出后做离线核查。** 以下命令检查实体轨迹的包络与支撑，打印各话题数量、规划结果和最终位姿。人工停止时可能多收到一帧里程计，核对已执行动作要看前一帧的同戳导航回执。
 
@@ -114,6 +139,60 @@ PY
 ```
 
 ## 5. 原机验收基线
+
+### 12 月 24 日同步仿真复测
+
+同步仿真把点云和 HT 发布端的历史深度调为 8，为独立记录器保留更多帧。在改动前的一轮 1.2 m 导航中，实体已经停稳，但审计记录缺少已用版本 21、28 的点云和版本 30 的 HT。`./scout audit` 对这组输入返回 2。执行器回执不能替代缺失的观测。
+
+新版本通过 ROS 2 统一入口复测 Indoor，启用 `SCOUT_SIM_TRACE_RECEIPTS=1`，关闭 RViz。两轮均正常退出，再分别检查任务记录、实体轨迹与场景网格。
+
+| 任务 | 受控区间与结果 | 独立场景检查 |
+|---|---|---|
+| 定点导航，目标 (1.2, 0, 0) | 32 次实体回读，31 个区间，行驶 1.20 m，最后一次静止读回确认到达 | 91 个扫掠区间、1,104 个地面探针未见异常 |
+| 自主探索，默认 `pair` | 23 次实体回读，22 个区间，第 22 次确认停在 (0.8, 0)，第 23 次已向新目标恢复平移 | 64 个扫掠区间、780 个地面探针未见异常 |
+
+本轮只验证了短程到达与换点。两组已执行区间所需的记录均完整，停机时最后一份尚未用于下一步控制的观测可能只有部分话题。两条轨迹都在起点 3 m 先验内。增加历史深度无法保证任意负载下不丢记录。
+
+### 12 月 24 日 Indoor 探索与定时返航
+
+本轮使用五包版和同一套外置资源。`return_after_s:=30` 表示从首次观测计时，先探索 30 秒仿真时间，再切换返航。沿用上面的 `HT`，从仓库根目录执行。新建父目录后不预建里面的文件和子目录。
+
+```bash
+RUN="$(mktemp -d "$HOME/scout-return30.XXXXXXXX")"
+printf '%s\n' "$RUN"
+export SCOUT_SIM_TRACE_RECEIPTS=1
+./scout exploration scene:=indoor policy:=pair_path_ticks \
+  return_after_s:=30 return_profile:=detour rviz:=false weights:="$HT" \
+  record:="$RUN/audit.jsonl" sim_record_dir:="$RUN/feedback"
+```
+
+在另一个终端观察 `feedback/trajectory.jsonl`。等车辆返抵初姿、连续静止，且对应的导航回执确认最终目标后再按 Ctrl+C。待所有节点正常退出后，在原终端分别运行以下命令。
+
+```bash
+./scout audit --mode return --require-outside-prior \
+  --events "$RUN/audit.jsonl" --trajectory "$RUN/feedback/trajectory.jsonl"
+./scout view --events "$RUN/audit.jsonl" --trajectory "$RUN/feedback/trajectory.jsonl" \
+  --output "$RUN/return30.html"
+python3 scout_ws/src/scout_sim/scripts/check_sweep.py \
+  "$RUN/feedback/gazebo_mesh.f64" "$RUN/feedback/trajectory.jsonl"
+```
+
+本版查看器在返航段显示的目标是最终初姿。要辨认临时枢纽，请核对 `audit.jsonl` 中 `navigation_status` 的 `result.intermediate_target`。本轮第 380 至 481 版分两段驶向临时枢纽，两个中间点均不能算作返抵起点。
+
+本次由 ROS 2 统一启动入口运行。关闭 RViz，同一时刻只运行一个仿真任务。以下数字来自一次已结束的试验，手动停机时刻会影响尾部帧数。
+
+| 核对项 | 本轮实测 |
+|---|---|
+| 时间与记录 | 746 次实体回读对应 745 个受控区间，其中探索 300 个、返航 445 个。首末回读相隔 74.5 秒仿真时间，启动至退出实际用时约 710.3 秒，未达实时 |
+| 切换与回家 | 第 301 个版本在 (10.20, −1.92, 0) 触发返航，途中到达两个实测枢纽。第 745、746 次回读均在起点静止，位置和朝向在数值精度内回到 (0, 0, 0) |
+| 轨迹与覆盖 | 总路程 22.6932 m，返程 10.9027 m，其中倒行 8.6999 m。规划器累计去重实测面积从 3.8112 增至 95.9392 m²，仅靠先验支持的格子不计入 |
+| 执行证据 | 745 个已执行区间均有同戳规划回执和所需记录。最后一次回读没有后续控制，缺少本帧的新导航结果等话题，不能多算一次规划 |
+| 先验范围 | 按 0.97 m × 0.74 m 包络核验，338 个平移区间全程位于起点 3 m 圆外。计入跨界区间中完全在圈外的部分，圈外平移合计 15.0451 m |
+| 场景几何 | 独立网格核验另用 0.93 m × 0.70 m 包络。2,785 个扫掠区间未见异常，33,432 个地面探针无缺失或超阈值 |
+
+`--require-outside-prior` 只要求至少一个完整平移区间的整车包络位于先验外。此轮仍启用起点先验，不能称为无先验运行。按每版下发的整条规划路径统计，探索阶段有 33 版使用车体先验、12 版使用方向先验，返航阶段分别为 80 版和 88 版。同一版可同时使用两类先验，这些次数也不能当成实际执行步数。以上只验证本场景的一次返航，未测多次成功率、接触动力学或实车安全。
+
+### 12 月 23 日原始验收
 
 | 项目 | 实测结果 | 解释 |
 |---|---|---|
