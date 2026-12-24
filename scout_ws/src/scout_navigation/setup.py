@@ -1,6 +1,9 @@
-from setuptools import setup
+from setuptools import Extension, setup
 
 setup(name='scout_navigation', version='0.1.0', packages=['scout_navigation'],
+      ext_modules=[Extension('scout_navigation._grid_ops', ['native/grid_ops.cpp'],
+                             language='c++', extra_compile_args=['-std=c++17', '-O3'],
+                             optional=True)],
       data_files=[
           ('share/ament_index/resource_index/packages', ['resource/scout_navigation']),
           ('share/scout_navigation', ['package.xml', 'README.md'])],

@@ -10,7 +10,7 @@ from .prior import zone
 from . import lattice as T
 from .lattice import next_state
 from .motion import template
-from . import storage
+from . import grid_backend, storage
 
 
 def pose(p, goal=False):
@@ -168,6 +168,9 @@ class Mission:
         if getattr(self, "_incremental_low", False):
             from .low_refresh import merge
             merge(self.low, x, y, s, scored)
+        elif (self.prior and grid_backend.ops is not None and type(self.low) is dict
+              and s.dtype == np.float32 and s.flags.aligned and abs(x) <= 2**40 and abs(y) <= 2**40):
+            grid_backend.ops.merge_low(self.low, x, y, s, scored)
         elif self.prior:
             # Retain effective negative evidence separately from unmeasured prior cells.
             k, i, j = np.nonzero((s < .65) & scored[None, :, :])
@@ -188,7 +191,7 @@ class Layer:
     world = staticmethod(world)
 
     def __init__(self, mission):
-        self.m, self.version, self.map = mission, mission.version, self
+        self.m, self.version = mission, mission.version
         self.direct_bits = storage.SupportBits(mission.tiles, "direct")
         if mission.prior:
             storage.prior_tiles(mission.tiles, mission.prior_indices)
@@ -198,6 +201,18 @@ class Layer:
             self.support = mission.direct
             self.bits = self.direct_bits
         self.cache = {}
+
+    @property
+    def map(self):
+        # Keep the connector alias without a cycle retaining an old action cache.
+        return self.__dict__.get('_map', self)
+
+    @map.setter
+    def map(self, value):
+        if value is self:
+            self.__dict__.pop('_map', None)
+        else:
+            self._map = value
 
     @cached_property
     def direct_rows(self):

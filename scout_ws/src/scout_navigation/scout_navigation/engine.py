@@ -71,8 +71,18 @@ def ingress(layer, measured):
                 # the measured pose, never from the nominal grid address.
                 commands = tuple((d,w) for d,w in commands if d or abs(w) > 1.e-10)
                 cost = sum(abs(ds) + abs(w)*2/pi for ds, w in commands)
-                candidates.append((cost, xyh, tuple(short_turns(commands))))
-    for _, xyh, actions in sorted(candidates)[:10]:
+                candidates.append((cost, xyh, commands))
+    # Split long turns only for candidates that can make the first ten.
+    # Include all ties at the cutoff so the original action order decides.
+    if len(candidates) > 10:
+        candidates.sort(key=lambda item: item[:2])
+        cutoff = candidates[9][:2]
+        end = 10
+        while end < len(candidates) and candidates[end][:2] == cutoff:
+            end += 1
+        del candidates[end:]
+    ordered = sorted((cost, xyh, tuple(short_turns(commands))) for cost, xyh, commands in candidates)
+    for _, xyh, actions in ordered[:10]:
         if not layer.ok(xyh):
             bad = (*layer.why(xyh, "S"), -1.)
             continue

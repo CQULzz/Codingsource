@@ -69,6 +69,7 @@ def test_help_covers_every_original_argument():
 @pytest.mark.parametrize("overrides,recording,limit,goal", [
     ({}, "september", "48", "0.08,4.36,1.5707963267948966"),
     (dict(mode="replay", recording="october"), "october", "22", "auto"),
+    (dict(mode="replay", recording="october", overlap_replay="true"), "october", "22", "auto"),
     (dict(mode="replay", recording="october", step="true", step_from="20",
           goal="auto_reselect", max_frames="43"), "october", "43", "auto_reselect"),
 ])
@@ -101,6 +102,7 @@ def test_replay_is_recorded_input_only(context, monkeypatch, tmp_path, overrides
     sensor, = [a for a in jobs[-1].entities if isinstance(a, Node)]
     assert sensor.node_package == "scout_perception"
     assert cfg["source"] == "bag"
+    assert cfg["overlap_replay"] == overrides.get("overlap_replay", "false")
 
 
 @pytest.mark.parametrize("mode", ["navigation", "exploration"])
@@ -263,3 +265,9 @@ def test_unrelated_parent_cli_is_scoped(tmp_path):
 def test_no_child_overrides_on_cli(key):
     with pytest.raises(ValueError, match=key):
         enter(LaunchContext(argv=[key + ":=false"]), **{key: "false"})
+
+
+@pytest.mark.parametrize("mode", ["navigation", "exploration", "garage"])
+def test_overlap_does_not_reach_simulators(context, mode):
+    with pytest.raises(ValueError, match="overlap_replay"):
+        enter(context, mode=mode, overlap_replay="true")

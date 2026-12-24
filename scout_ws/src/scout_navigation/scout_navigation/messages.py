@@ -5,6 +5,7 @@ import numpy as np
 
 from geometry_msgs.msg import Point, PoseStamped
 from nav_msgs.msg import OccupancyGrid, Path
+from std_msgs.msg import Header
 from visualization_msgs.msg import Marker, MarkerArray
 
 from . import lattice as T
@@ -66,6 +67,36 @@ def path(header, points, z):
     return Path(header=header, poses=[stamped(header, p, z) for p in points])
 
 
+class TrajectoryBuffer:
+    """A private Path for immediate serialization on the single-threaded planner.
+
+    The engine appends immutable measured XYZ-yaw tuples. Reuse only their
+    projected geometry. All nested headers still carry the current map stamp.
+    """
+    def __init__(self):
+        self.header = Header()
+        self.message = Path(header=self.header)
+        self.samples = []
+        self.height = None
+
+    def update(self, header, points, z):
+        # Never edit a header owned by perception or another output topic.
+        self.header.frame_id = header.frame_id
+        self.header.stamp = header.stamp
+        height = float(z).hex()
+        n = len(self.samples)
+        if (height != self.height or n > len(points) or
+                any(a is not b for a, b in zip(self.samples, points))):
+            self.samples.clear()
+            self.message.poses.clear()
+            self.height = height
+            n = 0
+        for p in points[n:]:
+            self.message.poses.append(stamped(self.header, p, z))
+            self.samples.append(p)
+        return self.message
+
+
 def observed(header, m, z, *, undriven=False):
     # Historical observation and hard veto are distinct from current HT confidence.
     out = OccupancyGrid(header=header)
@@ -83,10 +114,12 @@ def observed(header, m, z, *, undriven=False):
         else:
             block[tile["seen"]] = 0
             block[tile["veto"]] = 100
-    ys, xs = np.nonzero(grid >= 0)
+    known = grid >= 0
+    xs = np.flatnonzero(known.any(axis=0))
     if len(xs):
-        x0, y0 = int(xs.min()), int(ys.min())
-        grid = grid[y0:ys.max()+1, x0:xs.max()+1]
+        ys = np.flatnonzero(known.any(axis=1))
+        x0, y0 = int(xs[0]), int(ys[0])
+        grid = grid[y0:ys[-1]+1, x0:xs[-1]+1]
         x, y, (h, w) = x+x0, y+y0, grid.shape
     else:
         x, y = m.root[:2]

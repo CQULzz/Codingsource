@@ -9,14 +9,16 @@ from grid_map_msgs.msg import GridMap
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.publisher import Publisher
 from rclpy.serialization import serialize_message
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Header, String
 from visualization_msgs.msg import Marker, MarkerArray
 
+from . import grid_backend
 from .engine import Engine, swept_cells
 from .handoff import Handoff, check_options
-from .messages import decode_grid, markers, observed, path, prior_marker, stamp_ns, stamped, xytheta
+from .messages import TrajectoryBuffer, decode_grid, markers, observed, path, prior_marker, stamp_ns, stamped, xytheta
 
 
 def reliable(depth=1, durable=True):
@@ -39,8 +41,10 @@ def prepared(out, messages):
         writer = out[key]
         if not isinstance(msg, getattr(writer, "msg_type", type(msg))):
             raise TypeError("wrong ROS message type for " + key)
-        serialize_message(msg)
-        batch.append((key, writer, msg))
+        payload = serialize_message(msg)
+        # A Humble publisher accepts serialized CDR. Other transports keep
+        # the typed message interface. Never serialize again after dispatch.
+        batch.append((key, writer, payload if type(writer) is Publisher else msg))
     return batch
 
 
@@ -128,13 +132,18 @@ class Planner(Node):
             ("path", Path), ("global_path", Path), ("trajectory", Path),
             ("observed", OccupancyGrid), ("untraversed", OccupancyGrid), ("roadmap", MarkerArray), ("goal", PoseStamped),
             ("exploration_targets", MarkerArray), ("actions", String), ("navigation_status", String)]}
+        # Only the real publisher receives immutable pre-serialized bytes.
+        # Typed transports and tests may retain earlier message objects.
+        self._trajectory_buffer = (TrajectoryBuffer() if type(self.out["trajectory"]) is Publisher
+                                   else None)
         self.create_subscription(GridMap, "/scout/ht", self.grid, reliable(3))
         self.create_subscription(Odometry, "/scout/odom", self.odom, reliable(64, not self.sim))
         self.create_subscription(PoseStamped, param("goal_topic", "/goal_pose"), self.goal, 5)
         if self.sim:
             self.create_subscription(String, "/scout/execution_status", self.execution, reliable(8))
         self.get_logger().info(f"Waiting for matched GridMap and odometry, frame={self.frame} "
-                               f"mode={self.e.mode} search_profile={self.e.search_profile} sim_prior={self.sim}")
+                               f"mode={self.e.mode} search_profile={self.e.search_profile} sim_prior={self.sim} "
+                               f"grid_backend={'native' if grid_backend.ops is not None else 'python'}")
 
     def grid(self, msg):
         self.join(msg, self.maps, 3)
@@ -265,9 +274,12 @@ class Planner(Node):
             mark = prior_marker(h, e.mission, self.z+.18, body)
             roadmap.markers.append(mark)
             row["prior_sweep_marked"] = len(mark.points)
+        history = getattr(self, "_trajectory_buffer", None)
+        trajectory = (history.update(h, e.trajectory, self.z+.06) if history is not None
+                      else path(h, e.trajectory, self.z+.06))
         messages = dict(observed=observed(h, e.mission, self.z-.02),
                         untraversed=observed(h, e.mission, self.z+.01, undriven=True),
-                        trajectory=path(h, e.trajectory, self.z+.06), roadmap=roadmap,
+                        trajectory=trajectory, roadmap=roadmap,
                         exploration_targets=candidates)
         if e.target is not None:
             messages["goal"] = stamped(h, e.target, self.z+.15)

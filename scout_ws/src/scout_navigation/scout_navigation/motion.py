@@ -150,6 +150,6 @@ def measured_sweep(a, b):
         ratio = (j+.5)/n
         x, y, h = a[0]+dx*ratio, a[1]+dy*ratio, a[2]+da*ratio
         i, k = tile(x, y, (0., 0.))
-        for u, v in T._rect(x-i*S, y-k*S, h, T.A+pad, T.B+pad):
-            cells.add((i+u, k+v))
+        u, v = _rectangles(x-i*S, y-k*S, h, T.A+pad, T.B+pad)
+        cells.update(zip((u+i).tolist(), (v+k).tolist()))
     return cells

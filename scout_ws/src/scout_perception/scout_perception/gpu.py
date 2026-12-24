@@ -32,7 +32,7 @@ class Pipeline:
         source = native.sources119(Path(assets).resolve())
         aux = mapper_weights(assets)
         self.mapper = native.make_mapper(source, Path(__file__).with_name('mapper.json').read_bytes(),
-                                         aux.read_bytes(), cp, np)
+                                         aux.read_bytes(), cp, np, optimized=self.optimized)
         self.simulation = simulation
         self.variance_profile = variance_profile
         self.variance_tick_ns = 100000000
@@ -52,6 +52,11 @@ class Pipeline:
             self.mapper.deterministic_fusion = DeterministicFusion(
                 self.mapper.param, direct_initialization=terrain_profile=='local_plane',
                 optimized=self.optimized)
+        elif self.optimized:
+            from .fusion121 import DeterministicFusion
+            self.mapper.deterministic_fusion = DeterministicFusion(
+                self.mapper.param, optimized=True,
+                recorded_kernels=self.mapper.deterministic_fusion.kernels)
         self.kernels = native.context_module(cp, source)
         self.model = native.student119(torch, source, Path(weights).read_bytes(), self.device)
         self.last = -1
@@ -66,6 +71,15 @@ class Pipeline:
                                                     else 'legacy'),
                          variance_tick_ns=self.variance_tick_ns,
                          variance_per_tick=self.mapper.param.time_variance)
+
+    def bind_replay_worker(self):
+        """Transfer an unused bag pipeline to the single replay worker."""
+        if self.simulation or self.last >= 0:
+            raise RuntimeError('Expected a fresh read-only replay pipeline')
+        torch.cuda.set_device(self.device)
+        cp.cuda.Device(0).use()
+        # Finish construction on the creating thread's streams before use.
+        torch.cuda.synchronize(self.device)
 
     def step(self, ns, points, base, lidar=None, *, origins=None):
         start = perf_counter()
@@ -114,11 +128,18 @@ class Pipeline:
                 m.update_variance()
         if self.simulation:
             m.deterministic_fusion.bind121(world,optics,anchor,m.center)
-            m.input_pointcloud(cp.ascontiguousarray(world-m.center), ['x','y','z'],
-                               cp.eye(3,dtype=cp.float32), optics.copy(), 0., 0.,
-                               observation_stamp=ns/1e9)
+            incoming = cp.ascontiguousarray(world-m.center)
+            rotation, translation = cp.eye(3, dtype=cp.float32), optics
         else:
-            m.input_pointcloud(cloud, ['x','y','z'], rotation, translation.copy(), 0., 0.,
+            incoming = cloud
+        if self.optimized:
+            # No additional channels. Recorded scans were filtered above and
+            # T121 checks all origin pairs. Both inputs are private copies
+            # because the mapper replaces XYZ with its bin metadata in place.
+            m.update_map_with_kernel(incoming, [], rotation, translation.copy(), 0., 0.,
+                                     observation_stamp=ns/1e9)
+        else:
+            m.input_pointcloud(incoming, ['x','y','z'], rotation, translation.copy(), 0., 0.,
                                observation_stamp=ns/1e9)
         center = m.center.get().astype(float)
         xy = np.rint(center[:2] / .04) * .04
@@ -130,11 +151,16 @@ class Pipeline:
         if not bool(cp.array_equal(cp.isfinite(z), (m.elevation_map[2,1:-1,1:-1]>.5)[::-1,::-1])):
             raise RuntimeError('Reversed grid and native height validity differ')
         # Compare every in-map native point address to its registered world hit.
-        active = m.last_bins[:,2]==1
-        ids = m.last_bins[active,0].astype(cp.int32)
-        bins = cp.stack((ids//293,ids%293),axis=1)-146
-        dist = cp.abs(world[active,:2] - (bins+cp.asarray(anchor))*.04)
-        max_error = float(cp.max(dist).item()) if dist.size else 0.
+        if self.optimized:
+            from .mapper_cuda import bin_error
+            in_map, max_error = bin_error(cp, world, m.last_bins, anchor)
+        else:
+            active = m.last_bins[:,2]==1
+            ids = m.last_bins[active,0].astype(cp.int32)
+            bins = cp.stack((ids//293,ids%293),axis=1)-146
+            dist = cp.abs(world[active,:2] - (bins+cp.asarray(anchor))*.04)
+            max_error = float(cp.max(dist).item()) if dist.size else 0.
+            in_map = len(ids)
         if max_error > .0201:
             raise RuntimeError(f'Point-to-cell mismatch: {max_error} m')
         ground, observed, rejected = self.quality(cp,z,variance)
@@ -158,6 +184,14 @@ class Pipeline:
             diagnostics = self._rejections(base, xy, z, variance, age, expired,
                                             hard, obstacle, above, counts['raw_height_veto_hits'])
             diagnostics.update(counts)
+        elif self.simulation and self.optimized:
+            from .mapper_cuda import flat_classify
+            hard, expired, above, obstacle, age, counts = flat_classify(
+                cp, z, variance, observed, rejected, world, m.deterministic_fusion.audit121[0],
+                anchor, base[2,3], m.observation_stamps[0], m.new_map[4],
+                ns, self.variance_tick_ns, m.param.time_variance)
+            diagnostics = self._rejections(base, xy, z, variance, age, expired,
+                                            hard, obstacle, above, counts[0], counts=counts)
         elif self.simulation:
             # In AEDE only, the base has fixed floor height. Keep direct obstacle
             # hits even when the elevation posterior rejects/mixes them (T121).
@@ -228,9 +262,14 @@ class Pipeline:
         c.synchronize()
         self.last = ns
         ok = packet['v'] & packet['me']
-        metrics = dict(ns=ns, points=len(cloud), in_map=len(ids), max_axis_error_m=max_error, measured=int(packet['me'].sum()),
+        # Reduce contiguous direction planes before selecting valid cells.
+        if self.optimized:
+            varying = np.count_nonzero((np.ptp(packet['s'], axis=0) > 1e-5) & ok)
+        else:
+            varying = (np.ptp(packet['s'][:,ok], axis=0) > 1e-5).sum()
+        metrics = dict(ns=ns, points=len(cloud), in_map=in_map, max_axis_error_m=max_error, measured=int(packet['me'].sum()),
                        scored=int(ok.sum()), hard=int(packet['hard'].sum()), fresh=int(packet['fresh'].sum()), obstacles=int(packet['ob'].sum()),
-                       varying=int((np.ptp(packet['s'][:,ok],axis=0) > 1e-5).sum()),
+                       varying=int(varying),
                        map_ms=round(cp.cuda.get_elapsed_time(a,b),3),
                        ht_ms=round(cp.cuda.get_elapsed_time(b,c),3),
                        pipeline_ms=round((perf_counter()-start)*1e3,3),
@@ -241,13 +280,15 @@ class Pipeline:
         return packet, out_cloud, metrics
 
     @staticmethod
-    def _rejections(base, xy, z, variance, age, expired, hard, obstacle, above, hits):
+    def _rejections(base, xy, z, variance, age, expired, hard, obstacle, above, hits, *, counts=None):
         # Only a diagnostic. The planner checks the full oriented swept body.
         sl = (slice(132,159),)*2
-        def count_near(mask):
-            return int(mask[sl].sum())
-        close = dict(expired=count_near(expired), hard=count_near(hard),
-                     veto=count_near(obstacle), overhead=count_near(above))
+        if counts is None:
+            total = int(expired[25:-25,25:-25].sum())
+            near = [int(mask[sl].sum()) for mask in (expired, hard, obstacle, above)]
+        else:
+            total, near = counts[1], counts[2:]
+        close = dict(zip(('expired', 'hard', 'veto', 'overhead'), near))
         if close['expired'] or close['veto']:
             local = cp.argwhere((expired|obstacle)[sl]).get()
             xs = xy[0]+(13-local[:,0])*.04
@@ -262,5 +303,5 @@ class Pipeline:
                                     reason=('hard' if bool(hard[i,j]) else
                                             'age_only' if bool(expired[i,j]) else 'quality'))
         return dict(near_base=close, raw_height_veto_hits=int(hits),
-                    expired=int(expired[25:-25,25:-25].sum()))
+                    expired=total)
 

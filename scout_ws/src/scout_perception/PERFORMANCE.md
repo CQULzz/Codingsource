@@ -6,13 +6,70 @@
 SCOUT_PERCEPTION_PROFILE=reference ./scout replay recording:=october rviz:=false max_frames:=22 hold:=false
 ```
 
-## 哪些计算变快了
+## 12 月 24 日感知复测
+
+对照版本是 [b304e37](https://github.com/CQULzz/Codingsource/commit/b304e370ce6e356dd4e8389f2de30b90a28c4906) 的 `optimized`，已经包含前一轮高程筛选优化。在同一台 Jetson AGX Orin 上，两个独立地图各自按原时间顺序更新，每帧交换先后次序。保持原权重、FP32、4 cm 网格和八向判据。每组前三帧也做完整校验，计时从第 4 帧开始。表中单位为毫秒。
+
+| 输入 | 帧数 | 建图中位数，旧 → 新 | HT8 中位数，旧 → 新 | 感知中位数，旧 → 新 | 感知 P95，旧 → 新 | 中位降幅 |
+|---|---:|---:|---:|---:|---:|---:|
+| 十月实录 17_00_43 | 358 | 69.04 → 30.06 | 63.44 → 62.61 | 148.12 → **102.30** | 174.20 → 118.98 | 30.9% |
+| 九月实录 16_40_20 | 64 | 49.05 → 25.66 | 44.34 → 45.21 | 103.20 → **77.00** | 130.23 → 90.32 | 25.4% |
+| Indoor 仿真 | 83 | 42.14 → 22.10 | 46.73 → 46.34 | 98.25 → **73.44** | 114.53 → 94.71 | 25.2% |
+| Garage 坡面仿真 | 20 | 57.12 → 41.97 | 63.39 → 44.86 | 125.51 → **92.96** | 135.41 → 107.88 | 25.9% |
+
+**主要节省来自建图。** 十月离线配对中，建图中位耗时减少约 39 ms，HT8 变化不到 1 ms。建图与 HT8 使用 CUDA 事件分别计时，感知总耗时为 `Pipeline.step` 主机墙钟时间，含回传和统计，排除录制读取、ROS 发布、导航和比对。中位数不能直接相加。各轮负载和热状态会影响结果，尤其是只有 17 个计时样本的 Garage。这里没有改变 HT8 网络或精度。
+
+- 实录仍用 T119 的准备、点归约、射线归约和元数据内核。保留单光心几何，按原始编号写入有效射线。仿真 T121 保留逐束世界端点、光心、原始地址和完整判据。
+- [射线融合](scout_perception/fusion121.py)复用缓冲区，先按每 32 个位置统计掩码，再用整数前缀和按原顺序提取有效编号。空槽不读未定义载荷。内点数量改为并行统计。
+- [建图辅助内核](scout_perception/mapper_cuda.py)合并 12 路辅助滤波，保留原 FP32 运算和累加顺序。逐点校验格址偏差，定高仿真合并冲突、过期和诊断统计，坡面继续使用局部平面规则。消息构造一次屏蔽全部八向输出。
+
+[逐帧比对](test/compare_profiles.py)通过 **525/525 帧**，核对 7,197,905 个有效射线事件。对照感知各字段、五个内部数组、融合统计、实录配准点云、非计时与非内存诊断，以及高程点云、HT 地图和实录配准点云的 ROS 序列化字节。射线按实录 5 个数组和仿真 6 个数组逐字节比较。另与同一安装包内置的 `reference` 比对，四组共 525 帧同样通过。两轮输入相同，不能合并为 1,050 个独立样本。CUDA 测试通过 33 项。
+
+在与 b304e37 配对的 513 个计时样本中，325 帧的感知计算不超过 100 ms，十月是 171/355。**单帧计算低于 100 ms 不能保证整机 10 Hz。** 单独运行默认串行 ROS 2 全程回放时，十月 358 帧的感知中位耗时为 172.83 → 110.50 ms。处理原始消息到收到同戳导航回执为 423.41 → 235.94 ms，实际回执频率为 2.35 → 4.07 Hz。按每帧日志取最大值，CuPy 内存池由 801.22 降到 129.83 MiB，仅反映该池的采样值，未覆盖整机共享内存。详见[ROS 全程实跑与耗时占比](../scout_navigation/PERFORMANCE.md)。
+
+### 复测当前实现
+
+先按[交接手册](../../../HANDOFF.md)准备外部依赖并运行 `./scout build`。在仓库根目录设置 `HT` 为 HT 权重文件，`SEPTEMBER`、`OCTOBER` 为两份原始 bag 目录，`INDOOR_DB`、`GARAGE_DB` 为已关闭的 `indoor_farwirecmu01` 和 `nav36_02` 观测 SQLite 文件。下列脚本会加载指定的旧 Python 代码，只使用可信提交。浅克隆需先取得旧提交。
+
+```bash
+source /opt/ros/humble/setup.bash
+source scout_ws/install/local_setup.bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+scout_gpu_python() {
+    /usr/bin/python3 -B -c 'import os, sys
+from scout_perception.runtime import gpu_env
+os.environ.update(gpu_env())
+os.execv(sys.executable, [sys.executable, "-B", *sys.argv[1:]])' "$@"
+}
+OLD=$(mktemp -d)
+git archive b304e370ce6e356dd4e8389f2de30b90a28c4906:scout_ws/src/scout_perception/scout_perception | tar -x -C "$OLD"
+TEST=scout_ws/src/scout_perception/test
+scout_gpu_python -m pytest -q -rs "$TEST/test_quality_cuda.py" "$TEST/test_mapper_cuda.py"
+compare_perception() {
+    scout_gpu_python "$TEST/compare_profiles.py" "$1" "$2" --frames "$3" \
+      --weights "$HT" --reference-package "$OLD" --check-events
+}
+compare_perception october "$OCTOBER" 358
+compare_perception september "$SEPTEMBER" 64
+compare_perception indoor "$INDOOR_DB" 83
+compare_perception garage "$GARAGE_DB" 20
+```
+
+去掉 `--reference-package "$OLD"` 可与内置 `reference` 比对。每次执行最后一行输出汇总，错误会在首个不匹配字段或帧数不足时报出。无可用 GPU 时检查是否有跳过项，不能将跳过当作通过。
+
+---
+
+## 历史记录 · 上一轮优化
+
+以下为前一轮 215 帧离线比对和 22 帧 ROS 回放，使用较早的实现与测试窗口。复测本轮请使用上面的命令。
+
+### 当时的实现
 
 - 将逐个邻域调用 CuPy 的高程筛选合并为两个 CUDA 内核。第一轮生成完整的拒绝掩码，第二轮再平滑。保留边界规则、对向有效性、FP32 累加顺序和阈值。
 - 仿真 T121 只对写入的射线事件赋完整值，保留事件编号及排序。漂移补偿仍按原有配置关闭，诊断所需的内点数由 GPU 并行统计。仿真使用自己的硬障判据，跳过随后会被覆盖的窗口滤波。
 - `ph` 和 `me` 各自持有独立的 CPU 数组，复用一次 GPU 回传。模型、权重、分辨率、八方向 FP32 推理和规划门限均保持原设置。
 
-## Orin 上的配对结果
+### 上一轮的离线配对
 
 测试使用 Jetson AGX Orin、CUDA 12.6 运行时、CuPy 12.3.0、NVIDIA PyTorch 2.4.0a0。两个版本各自维护地图，按记录顺序读取同一帧，逐帧交替运行先后顺序。两版均使用原始权重。每组前三帧也参与一致性核对，耗时统计从第四帧开始。单位为毫秒，降幅按感知管线的中位数计算。
 
@@ -27,7 +84,7 @@ SCOUT_PERCEPTION_PROFILE=reference ./scout replay recording:=october rviz:=false
 
 [配对脚本](test/compare_profiles.py) 逐字节比较感知输出各字段、四个内部地图数组和实录配准点云。仿真还比较融合返回的统计量和六个射线审计数组。215 帧全部匹配。样本来自九月 `16_40_20` 和十月 `17_00_43` 两份实录，以及 Indoor `indoor_farwirecmu01` 和 Garage `nav36_02` 两份仿真记录。仿真只读同步点云和里程，忽略录制中的旧地图和路径。这里比较相同输入的两个实现，无法推断其他设备、实车或任意地形上的表现。
 
-## ROS 2 实跑
+### 上一轮的 ROS 2 实跑
 
 另用默认优化版在本机无界面回放十月前 22 帧，收到 22 条同戳导航回执，最后三帧核准的路径分别含 47、31、34 个姿态。以下为第 4 至 22 帧的累计耗时。第一项从进入感知管线开始计时，后两项从处理本帧原始消息开始计时。
 
@@ -37,31 +94,8 @@ SCOUT_PERCEPTION_PROFILE=reference ./scout replay recording:=october rviz:=false
 | 感知消息发布完毕 | 184.265 | 216.582 |
 | 收到同戳导航回执 | 287.852 | 657.669 |
 
-上述回放使用 [b2a2170](https://github.com/CQULzz/Codingsource/commit/b2a217076befcfb250badfe8aea2140c7745f2f5)，没有车辆控制。此后运行代码仅调整仿真内部的诊断计数。配对结果和下面的仿真复验均包含该调整。
+这次历史回放使用 [b2a2170](https://github.com/CQULzz/Codingsource/commit/b2a217076befcfb250badfe8aea2140c7745f2f5)，没有车辆控制。此后运行代码仅调整仿真内部的诊断计数。配对结果和下面的仿真复验均包含该调整。
 
-最终版在 Indoor 的 Gazebo 仿真中用 `pair_path_ticks`，以 3 秒仿真时间触发返航。第 31 帧进入返航，第 61 帧确认停稳。共 63 个实体回读，62 个执行间隔均有同戳授权记录。全程 2.32 米，其中倒车 1.16 米，末姿回到原点和原朝向。退出时第 63 帧没有下一步控制，未收到该帧的路径及导航状态。`./scout audit --mode return` 通过。独立几何检查的 178 个扫体区间和 2,148 个地面探针均未报警。该短程测试没有离开 3 米起始先验区域，也没有验证轮地接触动力学。
+上一轮最终版在 Indoor 的 Gazebo 仿真中用 `pair_path_ticks`，以 3 秒仿真时间触发返航。第 31 帧进入返航，第 61 帧确认停稳。共 63 个实体回读，62 个执行间隔均有同戳授权记录。全程 2.32 米，其中倒车 1.16 米，末姿回到原点和原朝向。退出时第 63 帧没有下一步控制，未收到该帧的路径及导航状态。`./scout audit --mode return` 通过。独立几何检查的 178 个扫体区间和 2,148 个地面探针均未报警。该短程测试没有离开 3 米起始先验区域，也没有验证轮地接触动力学。
 
-**实时性仍有差距。** 在上表排除预热后的 203 帧里，优化版仅有 7 帧的感知耗时不超过 100 ms。尚未实现稳定的 10 Hz。
-
-## 从安装目录复测
-
-先按[交接手册](../../../HANDOFF.md)准备外部依赖、模型和数据，在仓库根目录完成 `./scout build`。设置 `SCOUT_ASSETS`、`SCOUT_MAPPER_WEIGHTS` 和 `SCOUT_GPU_ENV` 后，使用与感知节点相同的独立 GPU 环境。示例中的 `HT`、`SEPTEMBER`、`OCTOBER`、`INDOOR_DB`、`GARAGE_DB` 需按本机路径设置。前两份录制参数为原始 bag 目录，后两份为已关闭的 SQLite `.db3` 文件。
-
-```bash
-source /opt/ros/humble/setup.bash
-source scout_ws/install/local_setup.bash
-scout_gpu_python() {
-    /usr/bin/python3 -B -c 'import os, sys
-from scout_perception.runtime import gpu_env
-os.environ.update(gpu_env())
-os.execv(sys.executable, [sys.executable, "-B", *sys.argv[1:]])' "$@"
-}
-test_dir=scout_ws/src/scout_perception/test
-scout_gpu_python -m pytest -q "$test_dir/test_quality_cuda.py"
-scout_gpu_python "$test_dir/compare_profiles.py" september "$SEPTEMBER" --weights "$HT" --frames 64
-scout_gpu_python "$test_dir/compare_profiles.py" october "$OCTOBER" --weights "$HT" --frames 48
-scout_gpu_python "$test_dir/compare_profiles.py" indoor "$INDOOR_DB" --weights "$HT" --frames 83
-scout_gpu_python "$test_dir/compare_profiles.py" garage "$GARAGE_DB" --weights "$HT" --frames 20
-```
-
-脚本按帧输出 JSON，最后一行汇总中位数、均值和 P95。检查遇到首个不一致字段或输入不足时会报错。未安装 CuPy 或无法访问 CUDA 时，质量筛选单测会跳过。正式感知和配对测试需要可用的 GPU。
+**旧版结果。** 在当时离线测试排除预热后的 203 帧里，优化版仅有 7 帧的感知耗时不超过 100 ms。尚未实现稳定的 10 Hz。

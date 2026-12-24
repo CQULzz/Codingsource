@@ -62,6 +62,7 @@ def sensor_parameters(context):
 @pytest.mark.parametrize("args, goal, limit, first_pause", [
     ({}, "0.08,4.36,1.5707963267948966", 48, 0),
     ({"recording":"october"}, "auto", 22, 0),
+    ({"recording":"october","overlap_replay":"true"}, "auto", 22, 0),
     ({"recording":"october","goal":"manual","max_frames":"0"}, "", 0, 0),
     ({"recording":"october","goal":"0.5,-2,0","step":"true","step_from":"22","max_frames":"23"},
      "0.5,-2,0", 23, 22),
@@ -90,6 +91,7 @@ def test_calibrated_replay_options(context, tmp_path, args, goal, limit, first_p
     assert sensor["source"] == "bag" and sensor["recording"] == recording
     assert sensor["bag"] == str(bag) and sensor["weights"] == str(weights)
     assert sensor["max_frames"] == limit and sensor["step_from"] == first_pause
+    assert sensor["overlap_replay"] == (args.get("overlap_replay") == "true")
     assert sensor["step"] == (args.get("step") == "true")
     assert sensor["sync_nav"] and sensor["hold"] and sensor["use_sim_time"]
     assert sensor["variance_profile"] == "auto" and sensor["terrain_profile"] == "flat"
@@ -101,6 +103,9 @@ def test_calibrated_replay_options(context, tmp_path, args, goal, limit, first_p
     {"recording":"october","step_from":"22"},
     {"recording":"october","step":"true","step_from":"22"},
     {"max_frames":"-1"},
+    {"overlap_replay":"true", "sync_nav":"false"},
+    {"overlap_replay":"true", "step":"true"},
+    {"overlap_replay":"true", "step_from":"1"},
 ])
 def test_mismatch_or_invalid_step_rejected_before_any_node(context, args):
     with pytest.raises(ValueError):
@@ -141,6 +146,18 @@ def test_simulation_needs_no_real_bag(monkeypatch, tmp_path):
     assert front_end(monkeypatch,params).source == "sim"
     with pytest.raises(ValueError):
         front_end(monkeypatch,dict(params,recording="october"))
+
+
+@pytest.mark.parametrize("overrides", [
+    {"source": "sim"}, {"sync_nav": False}, {"step": True}, {"step_from": 5},
+])
+def test_invalid_overlap_fails_before_gpu_or_dds(monkeypatch, overrides):
+    from scout_perception import recording
+    monkeypatch.setattr(recording, "validate", lambda name, path: str(path))
+    params = dict(overlap_replay=True, sync_nav=True)
+    params.update(overrides)
+    with pytest.raises(ValueError, match="overlap_replay"):
+        front_end(monkeypatch, params)
 
 
 def test_actual_october_reader_and_pause_through_replay_method(context, monkeypatch):

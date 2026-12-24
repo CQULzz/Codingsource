@@ -1,5 +1,6 @@
 """Sparse SE(2) roadmap with lazy, directed, gear-aware local certification."""
 from collections import Counter, defaultdict
+from functools import lru_cache
 from heapq import heappop, heappush
 from math import atan2, hypot, pi, remainder
 
@@ -8,7 +9,8 @@ import numpy as np
 from .connect import quick, hybrid, turns
 from .connect import lower
 from .connect import hit
-from .terrain import T, pose, _runs
+from .terrain import T, pose
+from . import grid_backend
 from .storage import SIZE, apron as tile_apron
 
 SIDE = 24
@@ -20,7 +22,7 @@ def tile(x, y):
     return (x + SIDE//2)//SIDE, (y + SIDE//2)//SIDE
 
 
-def _sites(layer, ports=None):
+def _sites(layer, ports=None, batch=None):
     # A genuine stop requires at least the inscribed disk of the body.
     # Rank by capped cross clearance, then distance to tile centre.
     # The capped horizontal/vertical run score is computed in the same 16-cell
@@ -29,11 +31,23 @@ def _sites(layer, ports=None):
     for (tx, ty), tile_data in layer.m.tiles.items():
         if not tile_data["direct"].any():
             continue
+        if batch is not None and SIDE == 24:
+            for ij, row in batch.rank((tx, ty)):
+                blocks[ij].append(row)
+            continue
         apron = tile_apron(layer.m.tiles, (tx, ty), "direct", 16)
         if ports is not None:
             ranked = ports.rank((tx, ty), apron, blocks)
             if ranked is None:
                 continue
+        if (grid_backend.ops is not None and SIZE == 128 and SIDE == 24
+                and abs(tx) <= 2**40 and abs(ty) <= 2**40):
+            rows = grid_backend.ops.rank_tile(apron, tx, ty)
+            for ij, row in rows:
+                blocks[ij].append(row)
+            if ports is not None:
+                ranked.extend(rows)
+            continue
         arm = tile_data["direct"].copy()
         clear = np.zeros_like(arm, dtype=np.int8)
         for r in range(1, 17):
@@ -64,7 +78,9 @@ def _sites(layer, ports=None):
     for ij, rows in sorted(blocks.items()):
         for neg, _, x, y in sorted(rows)[:6]:
             # Keep heading ports, including diagonal-only passages.
-            if ports is not None:
+            if batch is not None:
+                heads = batch.heads((x, y))
+            elif ports is not None:
                 heads = ports.heads((x, y))
             else:
                 heads = tuple(h for h in range(16) if layer.ok((x, y, h))
@@ -75,7 +91,18 @@ def _sites(layer, ports=None):
     return sites
 
 
-def _passages(layer, ports=None):
+def _contiguous(coords):
+    ordered = sorted(coords)
+    lo = hi = ordered[0]
+    for value in ordered[1:]:
+        if value != hi+1:
+            yield lo, hi
+            lo = value
+        hi = value
+    yield lo, hi
+
+
+def _passages(layer, ports=None, batch=None):
     """Keep short openings that world tiling alone can miss, and their approaches."""
     # An aperture shorter than the circumscribed diameter can fit a straight
     # sweep without allowing a pivot. Use only observed, flanked free runs.
@@ -86,18 +113,24 @@ def _passages(layer, ports=None):
             return (v, u) if vertical else (u, v)
         axial = (4, 12) if vertical else (0, 8)
         groups = defaultdict(list)
-        for u, a, b in layer.passage_runs(not vertical, width, 2*radius):
-            if (width <= b-a+1 < 2*radius and point(u, a-1) in layer.m.veto
-                    and point(u, b+1) in layer.m.veto):
+        if batch is not None and 1 <= width < 2*radius <= 32:
+            for u, a, b in batch.flanked(not vertical, width, 2*radius):
                 groups[(a, b)].append(u)
+        else:
+            for u, a, b in layer.passage_runs(not vertical, width, 2*radius):
+                if (width <= b-a+1 < 2*radius and point(u, a-1) in layer.m.veto
+                        and point(u, b+1) in layer.m.veto):
+                    groups[(a, b)].append(u)
         for (a, b), coords in sorted(groups.items()):
             # One midpoint per contiguous throat, plus the two pivot zones.
-            for _, lo, hi in _runs((u, 0) for u in coords):
+            for lo, hi in _contiguous(coords):
                 for u in ((lo+hi)//2, lo-radius-1, hi+radius+1):
                     xy = point(u, (a+b)//2)
                     if xy not in layer.m.direct:
                         continue
-                    if ports is not None:
+                    if batch is not None:
+                        heads = batch.heads(xy, axial)
+                    elif ports is not None:
                         heads = ports.heads(xy, axial)
                     else:
                         heads = tuple(h for h in axial if layer.ok((*xy, h))
@@ -108,6 +141,31 @@ def _passages(layer, ports=None):
 
 def _angle(a, b):
     return abs(remainder(a-b, 2*pi))
+
+
+@lru_cache(maxsize=8192)
+def _arrival_heads(dx, dy, heads):
+    """Angles depend only on relative position and this version's heading list."""
+    bearing = atan2(dy, dx)
+    return tuple(min(heads, key=lambda h: (_angle(T.TH[h], yaw), h))
+                 for yaw in (bearing, bearing+pi))
+
+
+def _unvisited(sites, visits):
+    """Only points in the same or a bordering bin can intersect the visit disk."""
+    radius = hypot(T.A, T.B)+T.S/2**.5+.100001
+    width = int(radius / T.S) + 1
+    buckets = defaultdict(list)
+    for x, y in visits:
+        buckets[x//width, y//width].append((x, y))
+    result = set()
+    for x, y in sites:
+        i, j = x//width, y//width
+        if all(hypot(x-u, y-v)*T.S > radius
+               for a in (i-1, i, i+1) for b in (j-1, j, j+1)
+               for u, v in buckets.get((a, b), ())):
+            result.add((x, y))
+    return result
 
 
 class Roadmap:
@@ -124,6 +182,7 @@ class Roadmap:
         if update_profile == "incremental":
             from .updates import LocalChecks
             self.local_checks = LocalChecks()
+        self._geometry = {}
         self.version = -1
         self.edges = {}
         self.refresh()
@@ -137,10 +196,12 @@ class Roadmap:
         checks = self.local_checks.begin(self.layer) if self.local_checks else self.layer
         if self.port_index is not None:
             self.port_index.begin(self.layer)
-        self.sites = _sites(checks, self.port_index)
+        batch = grid_backend.batch_for(checks, self._geometry) if self.port_index is None else None
+        self._geometry = batch.tiles if batch else {}
+        self.sites = _sites(checks, self.port_index, batch)
         self.throats = set()
         if self.passages:
-            for xy, heads, clearance in _passages(checks, self.port_index):
+            for xy, heads, clearance in _passages(checks, self.port_index, batch):
                 self.throats.add(xy)
                 other = self.sites.get(xy, (xy, (), 0))[1]
                 self.sites[xy] = (xy, tuple(sorted(set(other + heads))), clearance)
@@ -164,10 +225,7 @@ class Roadmap:
         if self.port_index is not None:
             self.unvisited = self.port_index.unvisited(self.sites)
             return
-        self.unvisited = {xy for xy, _, _ in self.sites.values()
-                          if all(hypot(xy[0]-x, xy[1]-y)*T.S >
-                                 hypot(T.A, T.B)+T.S/2**.5+.100001
-                                 for x, y in self.m.visited)}
+        self.unvisited = _unvisited(self.sites, self.m.visited)
 
     def bootstrap_sites(self):
         """Short, reversible observation poses. Never add these to the measured graph.
@@ -284,9 +342,7 @@ class Roadmap:
                 if not 0 < dx*dx+dy*dy <= LINK*LINK:
                     continue
                 # Forward-facing and reverse-facing arrivals are distinct directed ports.
-                bearing = atan2(dy, dx)
-                for yaw in (bearing, bearing+pi):
-                    h = min(heads, key=lambda t: (_angle(T.TH[t], yaw), t))
+                for h in _arrival_heads(dx, dy, tuple(heads)):
                     proposals.append((x, y, h, None))
         self.neighbors[xy] = tuple(dict.fromkeys(proposals))
         return self.neighbors[xy]

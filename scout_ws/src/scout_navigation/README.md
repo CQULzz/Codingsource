@@ -2,6 +2,8 @@
 
 [导航耗时、ROS 2 实测频率与配对复测](PERFORMANCE.md)
 
+默认尝试构建 C++17 网格扩展，需 C++17 编译器和匹配的 Python 开发头文件。环境变量 `SCOUT_GRID_BACKEND` 取 `auto`、`native` 或 `python`。默认 `auto` 在扩展缺失时使用 Python。`native` 强制加载扩展，缺失时中止。启动日志中的 `grid_backend` 显示实际后端。扩展只加速网格和几何检查，移动与转向仍逐版验证。
+
 从工作空间根目录运行。安装、权重和 GPU 依赖见[总说明](../../README.md)。真实回放不会启动跟踪器。仿真使用隔离域 77。
 
 ```bash

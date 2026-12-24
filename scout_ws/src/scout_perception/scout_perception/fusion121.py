@@ -1,6 +1,10 @@
 """T121/1. Absolute P106 binary32 endpoints and chart-independent ray addresses.
 Ordered GPU batch fusion and snapshot-based visibility updates.
 
+The optional single-origin adapter keeps T119's original prepare, point and
+ray reductions and metadata kernels. It uses the same local ray addresses as
+the pinned recording mapper. Only simulation uses world_axis and bin121.
+
 Point decisions read an immutable prior, never a map modified by another point.
 Each cell reduces candidates in original point order with one GPU thread. Rays
 then read a separate post-integration snapshot; their events are ordered by
@@ -112,7 +116,9 @@ __global__ void emit_rays(const float* xyz,const int* flags,const float* t,const
  const float* fixed,const float* normals,const float* newmap,int n,int width,int steps,
  int* cells,float* upper,float* decrement,int* inflation) {
  int i=blockIdx.x*blockDim.x+threadIdx.x;if(i>=n)return;int m=width*width;
+#ifndef SCOUT_SINGLE_ORIGIN
  t+=3*i;
+#endif
  long long base=(long long)i*steps;
 #ifndef SCOUT_SPARSE_PAYLOAD
  for(int j=0;j<steps;++j){cells[base+j]=m;upper[base+j]=__int_as_float(0x7f800000);decrement[base+j]=0;inflation[base+j]=0;}
@@ -122,6 +128,7 @@ __global__ void emit_rays(const float* xyz,const int* flags,const float* t,const
  float vx=x-t[0],vy=y-t[1],vz=z-t[2],length=sqrtf(vx*vx+vy*vy+vz*vz);
  if(!isfinite(length)||length<=0)return;
  float rx=vx/length,ry=vy/length,rz=vz/length;
+#ifndef SCOUT_SINGLE_ORIGIN
  // World XY for step j depends only on the two retained XYZ columns and j.
  // Leave T120's local eligibility, step cutoff, z, tail, angle and age untouched.
  world+=3*i;optics+=3*i;
@@ -129,13 +136,21 @@ __global__ void emit_rays(const float* xyz,const int* flags,const float* t,const
  float az=__fsub_rn(world[2],optics[2]);
  float d=__fsqrt_rn(__fadd_rn(__fadd_rn(__fmul_rn(ax,ax),__fmul_rn(ay,ay)),__fmul_rn(az,az)));
  float ux=__fdiv_rn(ax,d),uy=__fdiv_rn(ay,d);
+#endif
  length=min(length,q[14]);float ray_step=q[0]/sqrtf(2.f);int previous=-1;
  for(int j=0;j<steps;++j) {
   float s=(j+1)*ray_step;if(s>=length)break;
   float nx=t[0]+rx*s,ny=t[1]+ry*s,nz=t[2]+rz*s;
+#ifdef SCOUT_SINGLE_ORIGIN
+  // Match the T119 cell_of expression and truncation exactly. The physical
+  // origin is common to all points in a recorded scan.
+  int r=(int)(nx/q[0]+.5f*width),col=(int)(ny/q[0]+.5f*width);
+  int c=max(0,min(width-1,r))*width+max(0,min(width-1,col));
+#else
   float wx=__fadd_rn(optics[0],__fmul_rn(ux,s));
   float wy=__fadd_rn(optics[1],__fmul_rn(uy,s));
   int c=bin121(world_axis(wx),world_axis(wy),cx,cy,width);
+#endif
   if(c==previous)continue;previous=c;
   if(!inside(c,width))continue;
   float dx=x-nx,dy=y-ny,dz=z-nz;if(dx*dx+dy*dy+dz*dz<.1f)continue;
@@ -184,23 +199,50 @@ __global__ void metadata(const int* cells,const int* flags,int n,int m,float* po
 
 class DeterministicFusion:
     """GPU stable reductions; float32 map storage, ordered float64 sums."""
-    def __init__(self, param, *, direct_initialization=False, optimized=False):
+    def __init__(self, param, *, direct_initialization=False, optimized=False,
+                 recorded_kernels=None):
+        self.recorded = recorded_kernels is not None
+        if self.recorded and (direct_initialization or not optimized):
+            raise ValueError("single-origin adapter requires optimized T119 calibration")
         self.optimized = optimized
         self.param = param
         self.pending121 = None
         self.width = int(param.cell_n)
+        self._ray_storage = None
         options=('--std=c++11',)
         if optimized:
             options += ('-DSCOUT_SPARSE_PAYLOAD=1',)
+        if self.recorded:
+            options += ('-DSCOUT_SINGLE_ORIGIN=1',)
         if direct_initialization:
             options += ('-DSCOUT_DIRECT_INITIALIZATION=1',)
         self.module = cp.RawModule(code=_SOURCE, options=options)
-        self.kernels = {name:self.module.get_function(name) for name in
-                        ('prepare','ranges','drift','reduce_points','emit_rays','reduce_rays','metadata')}
+        if self.recorded:
+            self.kernels = dict(recorded_kernels)
+            self.kernels['emit_rays'] = self.module.get_function('emit_rays')
+        else:
+            self.kernels = {name:self.module.get_function(name) for name in
+                            ('prepare','ranges','drift','reduce_points','emit_rays','reduce_rays','metadata')}
 
     def _launch(self, name, n, args):
         if n:
             self.kernels[name](((int(n)+127)//128,), (128,), args)
+
+    def _buffers(self, slots, m):
+        # A continuous replay varies in length by a few hits every scan.
+        # Reuse one rounded allocation rather than pinning four new large
+        # blocks in the CuPy memory pool at each new high-water mark.
+        if not self.optimized:
+            return tuple(cp.empty(slots, dtype) for dtype in
+                         (cp.int32, cp.float32, cp.float32, cp.int32))
+        if self._ray_storage is None or self._ray_storage.shape[1] < slots:
+            capacity = ((slots+524287)//524288)*524288
+            self._ray_storage = cp.empty((4, capacity), dtype=cp.int32)
+        storage = self._ray_storage
+        cells = storage[0, :slots]
+        cells.fill(m)
+        return (cells, storage[1, :slots].view(cp.float32),
+                storage[2, :slots].view(cp.float32), storage[3, :slots])
 
     def _ordered_ranges(self, cells, m):
         # Unique secondary integer key removes any equal-key sorting ambiguity.
@@ -212,7 +254,7 @@ class DeterministicFusion:
         return order,starts,ends
 
     def bind121(self, world, optics, anchor, center):
-        if self.pending121 is not None or not (type(anchor) is tuple and len(anchor)==2 and
+        if self.recorded or self.pending121 is not None or not (type(anchor) is tuple and len(anchor)==2 and
                 all(type(k) is int and abs(k)<=2**20 for k in anchor)):
             raise ValueError('unconsumed world columns or unbounded chart')
         self.pending121=(world,optics,anchor,center.copy())
@@ -220,22 +262,36 @@ class DeterministicFusion:
     def fuse(self, elevation_map, normal_map, points, R, t, new_map,
              position_noise=0., orientation_noise=0.):
         p=self.param;n=int(points.shape[0]);m=self.width*self.width
-        if not (0<n<=48845 and self.width==293 and p.resolution==.04
-                and points.shape==t.shape==(n,3) and points.dtype==t.dtype==cp.float32
-                and t.flags.c_contiguous and R.shape==(3,3) and R.dtype==cp.float32
-                and bool(cp.array_equal(R,cp.eye(3,dtype=cp.float32)))
-                and bool(cp.isfinite(t).all()) and bool(cp.isfinite(points).all())
-                and p.enable_visibility_cleanup and not p.enable_drift_compensation):
-            raise ValueError('P106 registered local XYZ and per-hit origins required')
-        if self.pending121 is None:
-            raise ValueError('missing original P106 columns')
-        (world,optics,(cx,cy),center),self.pending121=self.pending121,None
-        if not (world.shape==optics.shape==(n,3) and world.dtype==optics.dtype==cp.float32
-                and world.flags.c_contiguous and optics.flags.c_contiguous
-                and bool(cp.all(cp.abs(world)<=65536.)) and bool(cp.all(cp.abs(optics)<=65536.))
-                and bool(cp.all(cp.any(world!=optics,axis=1)))
-                and bool(cp.array_equal(points,world-center)) and bool(cp.array_equal(t,optics-center))):
-            raise ValueError('world registration or origin order')
+        if self.recorded:
+            if not (0 < n <= (2**31-1)//3 and self.width == 293 and p.resolution == .04
+                    and points.shape == (n, 3) and points.dtype == cp.float32
+                    and R.shape == (3, 3) and R.dtype == cp.float32 and R.flags.c_contiguous
+                    and t.shape == (3,) and t.dtype == cp.float32 and t.flags.c_contiguous
+                    and p.enable_visibility_cleanup and not p.enable_drift_compensation):
+                raise ValueError('T119 recording calibration or scan layout mismatch')
+            # These arguments are unused by the single-origin CUDA specialization.
+            world, optics, cx, cy = points, t, 0, 0
+        else:
+            if not (0<n<=48845 and self.width==293 and p.resolution==.04
+                    and points.shape==t.shape==(n,3) and points.dtype==t.dtype==cp.float32
+                    and t.flags.c_contiguous and R.shape==(3,3) and R.dtype==cp.float32
+                    and (self.optimized or (bool(cp.array_equal(R, cp.eye(3, dtype=cp.float32)))
+                         and bool(cp.isfinite(t).all()) and bool(cp.isfinite(points).all())))
+                    and p.enable_visibility_cleanup and not p.enable_drift_compensation):
+                raise ValueError('P106 registered local XYZ and per-hit origins required')
+            if self.pending121 is None:
+                raise ValueError('missing original P106 columns')
+            (world,optics,(cx,cy),center),self.pending121=self.pending121,None
+            if not (world.shape==optics.shape==(n,3) and world.dtype==optics.dtype==cp.float32
+                    and world.flags.c_contiguous and optics.flags.c_contiguous):
+                raise ValueError('world registration or origin order')
+            if self.optimized:
+                from .mapper_cuda import validate_scan
+                validate_scan(cp, points, t, R, world, optics, center)
+            elif not (bool(cp.all(cp.abs(world)<=65536.)) and bool(cp.all(cp.abs(optics)<=65536.))
+                      and bool(cp.all(cp.any(world!=optics,axis=1)))
+                      and bool(cp.array_equal(points,world-center)) and bool(cp.array_equal(t,optics-center))):
+                raise ValueError('world registration or origin order')
         if elevation_map.dtype!=cp.float32 or normal_map.dtype!=cp.float32:
             raise ValueError('Deterministic fusion currently requires float32 maps')
         if not math.isfinite(float(p.resolution)) or p.resolution<=0 or p.max_ray_length<=0:
@@ -248,13 +304,20 @@ class DeterministicFusion:
         prior=elevation_map.copy();xyz=cp.empty((n,3),cp.float32);noise=cp.empty(n,cp.float32)
         cells=cp.empty(n,cp.int32);flags=cp.empty(n,cp.int32);errors=cp.empty(n,cp.float32)
         packed=cp.ascontiguousarray(points,dtype=cp.float32)
-        xy=cp.empty((n,2),cp.int32)
-        self._launch('prepare',n,(packed,R,t,q,world,np.int32(cx),np.int32(cy),xy,prior,np.int32(n),np.int32(self.width),xyz,noise,cells,flags,errors))
+        extra = ()
+        if not self.recorded:
+            xy=cp.empty((n,2),cp.int32)
+            extra = (world, np.int32(cx), np.int32(cy), xy)
+        self._launch('prepare', n, (packed, R, t, q, *extra, prior, np.int32(n),
+                                    np.int32(self.width), xyz, noise, cells, flags, errors))
         stats=cp.zeros(4,dtype=cp.float64)
-        # Drift is disabled by the T121 contract. Preserve the entire return
+        # Drift is disabled by both pinned calibrations. Preserve the entire return
         # vector, including the diagnostic inlier count, without the serial sum.
         if self.optimized:
             stats[1] = cp.count_nonzero(flags & 4)
+            if self.recorded:
+                # Retain T119's addition of +0, including signed-zero behavior.
+                prior[0] += stats[3].astype(cp.float32)
         else:
             self.kernels['drift']((1,),(1,),(errors,flags,np.int32(n),np.int32(p.enable_drift_compensation),
                 np.int32(p.min_height_drift_cnt),np.float32(position_noise),np.float32(orientation_noise),
@@ -270,23 +333,26 @@ class DeterministicFusion:
             slots=n*steps
             # Only cell ids are read unconditionally. Initialize those in a
             # coalesced pass, and fully populate each emitted payload in CUDA.
-            ray_cells = cp.full(slots,m,cp.int32) if self.optimized else cp.empty(slots,cp.int32)
-            upper=cp.empty(slots,cp.float32)
-            decrement=cp.empty(slots,cp.float32);inflation=cp.empty(slots,cp.int32)
+            ray_cells,upper,decrement,inflation = self._buffers(slots, m)
             fixed=elevation_map.copy()
             self._launch('emit_rays',n,(xyz,flags,t,q,world,optics,np.int32(cx),np.int32(cy),
                 fixed,normal_map,new_map,np.int32(n),
                 np.int32(self.width),np.int32(steps),ray_cells,upper,decrement,inflation))
-            event_ids=cp.flatnonzero(ray_cells<m).astype(cp.int64,copy=False)
+            if self.optimized:
+                from .mapper_cuda import active_events
+                event_ids = active_events(cp, ray_cells, m)
+            else:
+                event_ids=cp.flatnonzero(ray_cells<m).astype(cp.int64,copy=False)
             active_cells=ray_cells[event_ids]
             event_order=cp.lexsort(cp.stack((event_ids,active_cells))) if event_ids.size else event_ids
             ordered_ids=event_ids[event_order]
             keys=active_cells[event_order];rs=cp.full(m,-1,cp.int32);re=cp.full(m,-1,cp.int32)
             self._launch('ranges',keys.size,(keys,np.int32(keys.size),np.int32(m),rs,re))
             self._launch('reduce_rays',m,(fixed,rs,re,ordered_ids,upper,decrement,inflation,np.int32(m),q,elevation_map))
-        self.audit120=(xyz,noise,cells,flags,int(event_ids.size))
-        # Indexed real writes only. Event id = retained row * steps + zero-based step.
-        self.audit121=(xy,event_ids,active_cells,upper[event_ids],decrement[event_ids],inflation[event_ids])
+        if not self.recorded:
+            self.audit120=(xyz,noise,cells,flags,int(event_ids.size))
+            # Indexed real writes only. Event id = retained row * steps + zero-based step.
+            self.audit121=(xy,event_ids,active_cells,upper[event_ids],decrement[event_ids],inflation[event_ids])
         self._launch('metadata',n,(cells,flags,np.int32(n),np.int32(m),packed))
         points[...] = packed
         return stats

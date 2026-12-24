@@ -246,7 +246,9 @@ def replay(*, check_only=False, check_files=False):
         DeclareLaunchArgument("step_from", default_value="0",
                               description="With step:=true, process this many frames before pausing (0 starts at 1)"),
         DeclareLaunchArgument("sync_nav", default_value="true",
-                              description="Wait for a same-stamp navigation result before reading the next scan"),
+                              description="Wait for a same-stamp navigation result before publishing the next scan"),
+        DeclareLaunchArgument("overlap_replay", default_value="false", choices=["false", "true"],
+                              description="Prepare one private bag frame during the prior ACK wait. Requires sync_nav, no stepping"),
         DeclareLaunchArgument("rate", default_value="1.0"),
         DeclareLaunchArgument("max_frames", default_value=IfElseSubstitution(october, "22", "48"),
                               description="Demonstration length (September 48, October 22). Set 0 to reach EOF"),
@@ -263,6 +265,9 @@ def check_replay_input(context):
     bag = Path(LC("bag").perform(context)).expanduser().absolute()
     limit = int(LC("max_frames").perform(context))
     start = int(LC("step_from").perform(context))
+    if IfCondition(LC("overlap_replay", default="false")).evaluate(context) and (
+            not IfCondition(LC("sync_nav")).evaluate(context) or IfCondition(LC("step")).evaluate(context) or start):
+        raise ValueError("overlap_replay needs sync_nav:=true, step:=false and step_from:=0")
     if limit < 0 or start < 0:
         raise ValueError("max_frames and step_from must be nonnegative")
     if start and (not IfCondition(LC("step")).evaluate(context) or (limit and start >= limit)):
@@ -279,7 +284,7 @@ def bag_source(context):
         raise FileNotFoundError(f"Expected a ROS 2 bag directory: {bag}")
     if not weights.is_file():
         raise FileNotFoundError(f"Missing original HT weights: {weights}")
-    forwarded = {k: LC(k) for k in ("recording", "step", "step_from", "sync_nav", "hold", "rate",
+    forwarded = {k: LC(k) for k in ("recording", "step", "step_from", "sync_nav", "overlap_replay", "hold", "rate",
                                     "use_sim_time", "max_frames")}
     return [IncludeLaunchDescription(
         PythonLaunchDescriptionSource(share("scout_perception", "launch", "perception.launch.py")),

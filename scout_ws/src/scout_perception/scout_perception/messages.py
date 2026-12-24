@@ -32,8 +32,9 @@ def grid(header, packet):
         layers.append(('expired',packet['expired']))
     # RViz and downstream consumers must not paint nearest-filled context as measured.
     approved = packet['v'] & packet['ph'] & ~packet['ob']
-    layers.extend((f's{k}',np.where(approved,a,np.float32(np.nan)))
-                  for k,a in enumerate(packet['s']))
+    # One 8-direction mask pass. The packet retains finite unmasked model scores.
+    scores = np.where(approved[None, :, :], packet['s'], np.float32(np.nan))
+    layers.extend((f's{k}', a) for k, a in enumerate(scores))
     if 'plane_valid' in packet:
         layers.extend((name,packet[name]) for name in ('slope_x','slope_y','residual','plane_valid'))
     out.layers = [name for name,_ in layers]
@@ -43,7 +44,7 @@ def grid(header, packet):
         layer.layout.dim = [MultiArrayDimension(label='column_index',size=241,stride=241**2),
                             MultiArrayDimension(label='row_index',size=241,stride=241)]
         data = array('f')
-        data.frombytes(np.ascontiguousarray(a.T,dtype='<f4').tobytes())
+        data.frombytes(memoryview(np.ascontiguousarray(a.T,dtype='<f4')).cast('B'))
         layer.data = data
         out.data.append(layer)
     return out
@@ -54,9 +55,11 @@ def cloud(header, data):
     names = ('x','y','z','intensity')[:data.shape[1]]
     fields = [PointField(name=n,offset=4*i,datatype=PointField.FLOAT32,count=1)
               for i,n in enumerate(names)]
+    payload = array('B')
+    payload.frombytes(memoryview(data.ravel()).cast('B'))
     return PointCloud2(header=header,height=1,width=len(data),fields=fields,
                        is_bigendian=False,point_step=data.shape[1]*4,row_step=data.nbytes,
-                       is_dense=True,data=array('B',data.tobytes()))
+                       is_dense=True,data=payload)
 
 
 def elevation(header, packet):

@@ -58,7 +58,7 @@ class FilterData(pickle.Unpickler):
                 ('numpy','ndarray'):np.ndarray,('numpy','dtype'):np.dtype,
                 ('_codecs','encode'):_codecs.encode}[mod,name]
 
-def make_mapper(src,profile,aux,cp,np):
+def make_mapper(src,profile,aux,cp,np,*,optimized=False):
     # Keep the pinned project methods unchanged. No ROS, plugins, shell, images, semantic
     # fusion or default path lookup. Only the actual XYZ code and its GPU dependencies.
     cfg=json.loads(exact(profile,PROFILE))['config']
@@ -116,7 +116,11 @@ def make_mapper(src,profile,aux,cp,np):
              for z,shape in zip(w,[(4,1,3,3)]*3+[(1,12,1,1)])),'mapper parameter')
     # Explicit project CuPy convolution is only for internal drift/visibility inliers.
     # Layer 3 is NEVER used for an eight-head decision.
-    m.traversability_filter=module(src,BASE+'traversability_filter.py').get_filter_cupy(*w)
+    if optimized:
+        from .mapper_cuda import make_filter
+        m.traversability_filter = make_filter(cp, w)
+    else:
+        m.traversability_filter=module(src,BASE+'traversability_filter.py').get_filter_cupy(*w)
     return m
 
 def quality(cp,z,v):

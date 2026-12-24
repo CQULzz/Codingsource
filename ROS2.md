@@ -10,6 +10,8 @@
 
 项目包含五个协作包。scout_perception 从点云生成方向地图，scout_navigation 验证整车路径，scout_exploration 选择探索目标，scout_sim 提供仿真和控制，scout_bringup 统一启动与显示。外部 HT 和建图权重、GPU Python 环境、bag、场景、SDK 与本机 evidence 档案不随 Git 分发。回放不发布底盘控制，仿真仅控制虚拟实体。本分支未接实车驱动。
 
+导航构建时会尝试编译可选的 C++17 网格扩展。要启用它，请预先准备 C++17 编译器和与当前 Python 配套的开发头文件（Ubuntu 系统 Python 可用 `g++` 和 `python3-dev`）。默认 `SCOUT_GRID_BACKEND=auto`，启动日志显示 `grid_backend=native` 或 `grid_backend=python`。没有编译出扩展时自动使用 Python。显式设置 `SCOUT_GRID_BACKEND=native` 可在缺少扩展时报错，`SCOUT_GRID_BACKEND=python` 可强制回退。感知默认 `SCOUT_PERCEPTION_PROFILE=optimized`，可设为 `reference` 对照原始计算。两项都要在启动进程前设置。
+
 ## 获取代码和配置资产
 
 ```bash
@@ -49,6 +51,16 @@ export CUDA_ROOT="$CUDA_PATH"
 ./scout check replay recording:=october weights:="$HT" bag:="$BAG"
 ./scout replay recording:=october weights:="$HT" bag:="$BAG" max_frames:=22 hold:=false rviz:=false
 ```
+
+**连续录制回放提速。** 先确认上面的 22 帧通过，再按需启用 `overlap_replay`。下例在上一帧等待规划回执期间预处理下一帧。最多预处理一帧，当前帧拿到同戳回执后才允许发布下一帧的时钟、TF、里程、点云和地图。逐帧处理，默认仍按顺序串行运行。此选项仅限 `sync_nav:=true`、`step:=false`、`step_from:=0` 的录制回放。仿真不接受此参数。
+
+```bash
+./scout check replay recording:=october weights:="$HT" bag:="$BAG" sync_nav:=true overlap_replay:=true
+./scout replay recording:=october weights:="$HT" bag:="$BAG" sync_nav:=true \
+  overlap_replay:=true max_frames:=0 hold:=false rviz:=false
+```
+
+回放吞吐量与单帧延迟分别计量。需要核验完整性时，请另存 `record` 和终端日志，按[性能说明](scout_ws/src/scout_navigation/PERFORMANCE.md)检查每个话题和回执。仿真频率以实体回读的实际墙钟为准。
 
 **五包仿真。** 包含回放能力。如需验证一次日志完整的导航，完成下面的预检后转到下一节。在 ARM64 上，即使 `rviz:=false`，启动描述仍会查找 `grid_map_rviz_plugin` 和 `rviz_2d_overlay_plugins`。
 
