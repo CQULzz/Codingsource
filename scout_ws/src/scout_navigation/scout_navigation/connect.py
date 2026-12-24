@@ -40,19 +40,36 @@ def legs(s,t,elbows=True):
             if not det:continue
             n,r=divmod(dx*d-dy*c,det);m,q=divmod(a*dy-b*dx,det)
             if not r and not q and n>0 and m>0:yield ((i,n),(j,m))
-def cluster(s,t,elbows=True):
-    opts={}
-    for shape in legs(s,t,elbows):
-        for gears in product((1,-1),repeat=len(shape)):
-            if t[3] is not None and (gears[-1] if gears else s[3])!=t[3]:continue
-            h=s[2];parts=[]
-            for (i,n),g in zip(shape,gears):
-                z=(i+(8 if g<0 else 0))%16
-                parts.extend((turns(h,z),(('F' if g>0 else 'R')*n,)));h=z
-            parts.append(turns(h,t[2]))
+@lru_cache(maxsize=256)
+def _turn_prices(h, k):
+    return tuple((word, quote((0, 0, h), word)) for word in turns(h, k))
+
+
+def _priced_cluster(s, t, elbows=True):
+    """Exact integer nanoseconds. Only turns change heading within a leg."""
+    opts = {}
+    for shape in legs(s, t, elbows):
+        for gears in product((1, -1), repeat=len(shape)):
+            if t[3] is not None and (gears[-1] if gears else s[3]) != t[3]:
+                continue
+            h = s[2]
+            parts = []
+            for (i, n), g in zip(shape, gears):
+                z = (i + (8 if g < 0 else 0)) % 16
+                c = 'F' if g > 0 else 'R'
+                parts.extend((_turn_prices(h, z), ((c*n, cost(z, c)*n),)))
+                h = z
+            parts.append(_turn_prices(h, t[2]))
             for chain in product(*parts):
-                w=''.join(chain);opts[w]=len(shape)
+                word = ''.join(part[0] for part in chain)
+                opts[word] = (sum(part[1] for part in chain), len(shape))
     return opts
+
+
+def cluster(s, t, elbows=True):
+    return {w: k for w, (_, k) in _priced_cluster(s, t, elbows).items()}
+
+
 def quote(s,w):
     total=0;h=s[2]
     for c in w:
@@ -61,9 +78,9 @@ def quote(s,w):
     return total
 
 def quick(layer,s,t,prior=None,*,elbows=True,limit=None):
-    opts=cluster(s,t,elbows)
-    if prior is not None:opts[prior]=-1
-    rows=sorted((quote(s,w),w,k) for w,k in opts.items())
+    opts=_priced_cluster(s,t,elbows)
+    if prior is not None:opts[prior]=(quote(s,prior),-1)
+    rows=sorted((dt,w,k) for w,(dt,k) in opts.items())
     beats=None;tried=0;work=0;denials={};bad=[];good=0;why=Counter()
     for dt,w,k in rows:
         if beats and dt>beats[0]:break

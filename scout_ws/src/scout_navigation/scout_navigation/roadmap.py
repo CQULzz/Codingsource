@@ -9,7 +9,7 @@ from .connect import quick, hybrid, turns
 from .connect import lower
 from .connect import hit
 from .terrain import T, pose, _runs
-from .storage import SIZE
+from .storage import SIZE, apron as tile_apron
 
 SIDE = 24
 LINK = 40
@@ -29,16 +29,7 @@ def _sites(layer, ports=None):
     for (tx, ty), tile_data in layer.m.tiles.items():
         if not tile_data["direct"].any():
             continue
-        side = SIZE+32
-        apron = np.zeros((side, side), dtype=bool)
-        for i in range(-1, 2):
-            for j in range(-1, 2):
-                neighbor = layer.m.tiles.get((tx+i, ty+j))
-                if neighbor is None:
-                    continue
-                u, v = i*SIZE+16, j*SIZE+16
-                x0, x1, y0, y1 = max(u, 0), min(u+SIZE, side), max(v, 0), min(v+SIZE, side)
-                apron[y0:y1, x0:x1] = neighbor["direct"][y0-v:y1-v, x0-u:x1-u]
+        apron = tile_apron(layer.m.tiles, (tx, ty), "direct", 16)
         if ports is not None:
             ranked = ports.rank((tx, ty), apron, blocks)
             if ranked is None:
@@ -95,7 +86,7 @@ def _passages(layer, ports=None):
             return (v, u) if vertical else (u, v)
         axial = (4, 12) if vertical else (0, 8)
         groups = defaultdict(list)
-        for u, a, b in (layer.direct_runs if vertical else layer.transposed_runs):
+        for u, a, b in layer.passage_runs(not vertical, width, 2*radius):
             if (width <= b-a+1 < 2*radius and point(u, a-1) in layer.m.veto
                     and point(u, b+1) in layer.m.veto):
                 groups[(a, b)].append(u)

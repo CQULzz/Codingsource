@@ -43,7 +43,6 @@ class LocalChecks(Layer):
         if not consecutive:
             self.next, self.blocked = {},{}
         self.layer, self.m, self.version = layer,layer.m,layer.version
-        self.direct_runs, self.transposed_runs = layer.direct_runs,layer.transposed_runs
         self.recent,self.next=self.next,{}
         self.stats=Counter()
         self.memo={}

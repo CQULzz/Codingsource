@@ -289,8 +289,6 @@ class Engine:
             self.mission = Mission("scout", address, sim_prior=self.sim_prior,
                                    start_xy=(0., 0.) if self.sim_prior else measured[:2],
                                    incremental_low=getattr(self, "_incremental_low", False))
-            if self.update_profile == "ports" and self.sim_prior:
-                self.mission._port_spans = True
         m = self.mission
         m.ingest_ht(packet, task=m.task, parent=m.version, root=address, readbacks=readbacks)
         self.measured = (*measured, int(gear))
@@ -425,13 +423,7 @@ class Engine:
                 if not m.layer.ok(u, cmd):
                     return None
                 if m.prior:
-                    if getattr(m, "_port_spans", False):
-                        prior_checks += m.layer.uses_prior(u[0], u[1], u[2], cmd)
-                    else:
-                        _, keys, cells = template(u[2], cmd)
-                        prior_checks += int(any((u[0]+dx, u[1]+dy) not in m.direct for dx, dy in cells)
-                                            or any((u[0]+dx, u[1]+dy) not in m.scores
-                                                   for dx, dy, *_ in keys))
+                    prior_checks += m.layer.uses_prior(u[0], u[1], u[2], cmd)
             else:
                 length = dist(a[:2], b[:2])
                 delta = angle(b[2]-a[2])

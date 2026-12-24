@@ -9,7 +9,7 @@ import numpy as np
 
 from . import lattice as T
 from .motion import template
-from .storage import SIZE
+from .storage import SIZE, apron
 from .terrain import Layer
 
 
@@ -84,18 +84,7 @@ class PortIndex:
         present = self.tiles.get(address)
         if present is not None:
             return present
-        tx, ty = address
-        r, w = self.radius, self.width
-        support = np.zeros((w, w), dtype=bool)
-        for i in (-1, 0, 1):
-            for j in (-1, 0, 1):
-                tile = self.m.tiles.get((tx+i, ty+j))
-                if tile is None:
-                    continue
-                x, y = i*SIZE+r, j*SIZE+r
-                l, b = max(0, x), max(0, y)
-                u, t = min(w, x+SIZE), min(w, y+SIZE)
-                support[b:t, l:u] = tile[self.field][b-y:t-y, l-x:u-x]
+        support = apron(self.m.tiles, address, self.field, self.radius)
         present = int.from_bytes(np.packbits(support, bitorder="little"), "little")
         self.tiles[address] = present
         self.stats["packed_tiles"] += 1

@@ -1,6 +1,7 @@
 """Scout motion geometry. Coordinates in m and radians; (x,y,h,g) chart is local to the paid root."""
 import math as m
 from functools import lru_cache
+import numpy as np
 from . import lattice as T
 from .lattice import next_state
 
@@ -48,12 +49,40 @@ def _bins(a,w):
     l,r=sorted((angle(a),angle(a)+w))
     # Include intermediate bins even for long rotations. Exact boundaries belong to the upper bin.
     return {k%8 for k in range(m.floor(l*4/m.pi+.5),m.floor(r*4/m.pi+.5)+1)}|{yawbin(a),yawbin(a+w)}
+
+
+# Same closed cells, arithmetic order and tolerance as lattice._rect.
+_AXIS = np.arange(-20, 21, dtype=np.float64) * S
+
+
+@lru_cache(maxsize=128)
+def _rectangles(px, py, heading, a, b, step=0., count=1):
+    """Relative cell coordinates only. Accumulate pivots before making tuples."""
+    x, y = _AXIS[None, :] - px, _AXIS[:, None] - py
+    ax, ay = np.abs(x), np.abs(y)
+    q = .5*S
+    covered = np.zeros((len(_AXIS), len(_AXIS)), dtype=bool)
+    for k in range(count):
+        t = heading + (k+.5)*step if step else heading
+        u, v = m.cos(t), m.sin(t)
+        r = q*(abs(u)+abs(v)) + 1.e-12
+        rx = a*abs(u)+b*abs(v)+q+1.e-12
+        ry = a*abs(v)+b*abs(u)+q+1.e-12
+        covered |= ((ax <= rx) & (ay <= ry) &
+                    (np.abs(x*u+y*v) <= a+r) & (np.abs(y*u-x*v) <= b+r))
+    j, i = np.nonzero(covered)
+    i, j = i-20, j-20
+    i.flags.writeable = j.flags.writeable = False
+    return i, j
+
+
 def geometry(origin,p,cmd):
     """Literal continuous trace. The body is a closed conservative superset at every instant."""
     x,y,h,_=p;d,a=cmd
     body=set();keys=set()
-    def add(i,j,px,py,t,bx,by):
-        body.update((i+u,j+v) for u,v in T._rect(px,py,t,bx,by))
+    def add(i,j,px,py,t,bx,by,step=0.,count=1):
+        u,v=_rectangles(px,py,t,bx,by,step,count)
+        body.update(zip((u+i).tolist(), (v+j).tolist()))
     def read(i,j,k,z):
         f,g=T.OFF[k];keys.add((i+f,j+g,k,z))
     def stop(x,y,h):
@@ -64,7 +93,7 @@ def geometry(origin,p,cmd):
     if a:
         n=max(12,m.ceil(abs(a)/(m.atan2(1,2)/12)-1e-12))
         step=a/n;pad=2*m.hypot(T.A,T.B)*m.sin(abs(step)/4)+1e-12
-        for t in range(n):add(i,j,px,py,h+(t+.5)*step,T.A+pad,T.B+pad)
+        add(i,j,px,py,h,T.A+pad,T.B+pad,step,n)
         for u,v in T.supercover(px,py,0.,0.):
             for k in _bins(h,a):read(i+u,j+v,k,65)
     if d:

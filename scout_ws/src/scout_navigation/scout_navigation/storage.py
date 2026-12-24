@@ -1,5 +1,6 @@
 """Sparse, world-registered tile storage. No interpolation or score aggregation."""
 from collections.abc import Set
+from operator import index
 
 import numpy as np
 
@@ -81,7 +82,7 @@ def update(tiles, x, y, me, ob, hard, fresh, scored, s):
             tile["scores"][ix] = s[(slice(None), *src)][:, ::-1, ::-1].transpose(2, 1, 0)
 
 
-def runs(tiles, field, transpose=False):
+def runs(tiles, field, transpose=False, *, width=None):
     """Convert contiguous tile runs to inclusive world intervals and merge seams."""
     rows = {}
     for (i, j), tile in sorted(tiles.items()):
@@ -90,8 +91,16 @@ def runs(tiles, field, transpose=False):
             a, i, j = a.T, j, i
         diff = np.diff(a.astype(np.int8), axis=1, prepend=np.int8(0), append=np.int8(0))
         ys, xs = np.nonzero(diff)
-        for y, l, r in zip((ys[::2]+j*SIZE).tolist(), (xs[::2]+i*SIZE).tolist(),
-                           (xs[1::2]+i*SIZE-1).tolist()):
+        y0, left, end = ys[::2], xs[::2], xs[1::2]
+        if width is not None:
+            # Runs at either tile edge must be merged before checking their
+            # width. Interior fragments are already complete.
+            lo, hi = width
+            lengths = end - left
+            take = ((left == 0) | (end == SIZE) | ((lengths >= lo) & (lengths < hi)))
+            y0, left, end = y0[take], left[take], end[take]
+        for y, l, r in zip((y0+j*SIZE).tolist(), (left+i*SIZE).tolist(),
+                           (end+i*SIZE-1).tolist()):
             row = rows.setdefault(y, [])
             if row and row[-1][1]+1 == l:
                 row[-1] = row[-1][0], r
@@ -131,3 +140,47 @@ def update_undriven(tiles, visited):
                             else tile["direct"])
         count += np.count_nonzero(tile["undriven"])
     return int(count)
+
+
+def apron(tiles, address, field, radius):
+    """Copy a tile with its exact neighbor strips. Absent evidence stays false."""
+    tx, ty = address
+    side = SIZE + 2*radius
+    result = np.zeros((side, side), dtype=bool)
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            tile = tiles.get((tx+i, ty+j))
+            if tile is None:
+                continue
+            x, y = i*SIZE+radius, j*SIZE+radius
+            l, b = max(0, x), max(0, y)
+            u, t = min(side, x+SIZE), min(side, y+SIZE)
+            result[b:t, l:u] = tile[field][b-y:t-y, l-x:u-x]
+    return result
+
+
+class SupportBits:
+    """A single layer's occupancy, packed on demand. No scores or decisions."""
+    radius = 20
+    stride = SIZE + 2*radius
+    window = (1 << (stride*(2*radius+1))) - 1
+
+    def __init__(self, tiles, field):
+        self.tiles = tiles
+        self.field = field
+        self.packed = {}
+        self.last = None
+
+    def missing(self, x, y):
+        # Consecutive headings at the same centre share only their bit window.
+        x, y = index(x), index(y)
+        if self.last != (x, y):
+            address = x//SIZE, y//SIZE
+            bits = self.packed.get(address)
+            if bits is None:
+                a = apron(self.tiles, address, self.field, self.radius)
+                bits = int.from_bytes(np.packbits(~a, bitorder="little"), "little")
+                self.packed[address] = bits
+            self.value = (bits >> (x % SIZE + self.stride*(y % SIZE))) & self.window
+            self.last = x, y
+        return self.value

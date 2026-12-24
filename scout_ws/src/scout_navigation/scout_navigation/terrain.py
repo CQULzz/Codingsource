@@ -1,7 +1,6 @@
 """Streaming task-local XYθ evidence. Units are world cells, heading IDs and ns."""
-from bisect import bisect_right
 from collections import defaultdict
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from math import isfinite, remainder, tau
 from itertools import groupby
 
@@ -58,6 +57,31 @@ def _spans(h, c):
     return tuple(_runs(template(h, c)[2]))
 
 
+@lru_cache(maxsize=80)
+def _footprint(h, c):
+    """One mask for success and the original span order for the first failure."""
+    r, stride = storage.SupportBits.radius, storage.SupportBits.stride
+    spans = []
+    mask = 0
+    for j, a, b in _spans(h, c):
+        if not (-r <= j <= r and -r <= a <= b <= r):
+            raise ValueError("motion template exceeds support window")
+        offset = (j+r)*stride + a+r
+        bits = ((1 << (b-a+1))-1) << offset
+        mask |= bits
+        spans.append((bits, j, a-offset))
+    return mask, tuple(spans)
+
+
+def _first_missing(missing, spans):
+    for bits, dy, bias in spans:
+        gap = missing & bits
+        if gap:
+            # The lowest bit is the first missing x within this inclusive run.
+            return bias + (gap & -gap).bit_length()-1, dy
+    raise AssertionError("missing support outside motion spans")
+
+
 class Mission:
     """One task only. No sensors, control, clocks or truth are read by this class."""
     def __init__(self, task, start, *, sim_prior=False, start_xy=None, incremental_low=False):
@@ -76,6 +100,9 @@ class Mission:
             ys, xs = self.prior_indices[i//storage.SIZE, j//storage.SIZE]
             ys.append(j % storage.SIZE)
             xs.append(i % storage.SIZE)
+        # The prior is task-fixed. Avoid converting 17k Python indices every frame.
+        self.prior_indices = {k: (np.asarray(ys, dtype=np.intp), np.asarray(xs, dtype=np.intp))
+                              for k, (ys, xs) in self.prior_indices.items()}
         self.seen, self.direct, self.veto = set(), set(), set()
         if type(incremental_low) is not bool:
             raise ValueError("incremental_low must be a bool")
@@ -162,18 +189,38 @@ class Layer:
 
     def __init__(self, mission):
         self.m, self.version, self.map = mission, mission.version, self
-        self.rows = storage.runs(mission.tiles, "direct")
-        if getattr(mission, "_port_spans", False):
-            self.direct_rows = self.rows
-        self.direct_runs = storage.intervals(self.rows)
-        self.transposed_runs = storage.intervals(storage.runs(mission.tiles, "direct", True))
+        self.direct_bits = storage.SupportBits(mission.tiles, "direct")
         if mission.prior:
             storage.prior_tiles(mission.tiles, mission.prior_indices)
             self.support = storage.Cells(mission.tiles, "support")
-            self.rows = storage.runs(mission.tiles, "support")
+            self.bits = storage.SupportBits(mission.tiles, "support")
         else:
             self.support = mission.direct
+            self.bits = self.direct_bits
         self.cache = {}
+
+    @cached_property
+    def direct_rows(self):
+        self.current()
+        return storage.runs(self.m.tiles, "direct")
+
+    @cached_property
+    def rows(self):
+        self.current()
+        return storage.runs(self.m.tiles, "support") if self.m.prior else self.direct_rows
+
+    @cached_property
+    def direct_runs(self):
+        return storage.intervals(self.direct_rows)
+
+    @cached_property
+    def transposed_runs(self):
+        self.current()
+        return storage.intervals(storage.runs(self.m.tiles, "direct", True))
+
+    def passage_runs(self, transpose, lo, hi):
+        self.current()
+        return storage.intervals(storage.runs(self.m.tiles, "direct", transpose, width=(lo, hi)))
 
     def current(self):
         if self.version != self.m.version:
@@ -182,12 +229,12 @@ class Layer:
     def _check(self, p, c):
         m = self.m
         x, y, h = p
-        for j, a, b in _spans(h, c):
-            row = self.rows.get(y+j, ())
-            i = bisect_right(row, (x+a, float("inf"))) - 1
-            if i < 0 or row[i][1] < x+b:
-                q = (x+a if i < 0 or row[i][1] < x+a else row[i][1]+1, y+j)
-                return ("obstacle" if q in m.veto else "unknown", q, -1.)
+        mask, spans = _footprint(h, c)
+        missing = self.bits.missing(x, y) & mask
+        if missing:
+            dx, dy = _first_missing(missing, spans)
+            q = x+dx, y+dy
+            return ("obstacle" if q in m.veto else "unknown", q, -1.)
         return self.gates((x+dx, y+dy, k, z) for dx, dy, k, z in template(h, c)[1])
 
     def gates(self, readers):
@@ -231,15 +278,12 @@ class Layer:
 
     def uses_prior(self, x, y, h, c):
         """Classify one already accepted lattice action on this immutable layer."""
+        self.current()
         _, gates, cells = template(h, c)
         direct = self.m.direct
-        if (type(direct) is storage.Cells and direct.tiles is self.m.tiles
-                and direct.field == "direct" and getattr(self, "direct_rows", None) is not None):
-            for j, a, b in _spans(h, c):
-                row = self.direct_rows.get(y+j, ())
-                pos = bisect_right(row, (x+a, float("inf"))) - 1
-                if pos < 0 or row[pos][1] < x+b:
-                    return 1
+        if type(direct) is storage.Cells and direct.tiles is self.m.tiles and direct.field == "direct":
+            if self.direct_bits.missing(x, y) & _footprint(h, c)[0]:
+                return 1
         elif any((x+a, y+b) not in direct for a, b in cells):
             return 1
         return int(any((x+a, y+b) not in self.m.scores for a, b, _, _ in gates))
@@ -256,12 +300,7 @@ class Layer:
                 return dict(ok=False, at=u, index=i, cmd=c, reason=reason, key=key)
             if self.m.prior and audit:
                 x, y, h = u[:3]
-                if getattr(self.m, "_port_spans", False):
-                    prior += self.m.layer.uses_prior(x, y, h, c)
-                else:
-                    _, gates, cells = template(h, c)
-                    prior += int(any((x+a, y+b) not in self.m.direct for a, b in cells)
-                                 or any((x+a, y+b) not in self.m.scores for a, b, _, _ in gates))
+                prior += self.m.layer.uses_prior(x, y, h, c)
             if c != "S":
                 ns += T.ns(u[2], c)
                 margin = min(margin, gap)

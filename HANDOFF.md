@@ -4,7 +4,7 @@
 
 **接手第一件事是复现 22 帧回放，再用 Indoor 验证定点导航和返航。** 三项均在配好依赖的 Jetson Orin 上从干净克隆跑过。适用范围为录制数据和仿真。仓库没有实车底盘驱动，回放不发车控命令。此页记录发布版，根目录 README 下半部分为更早的研究原型说明。
 
-[快速启动](ROS2.md) · [GPU 感知耗时、复测与回退](scout_ws/src/scout_perception/PERFORMANCE.md) · [演示与参数](scout_ws/tools/SCOUT_DEMO.md) · [源码](scout_ws/src) · [实验历史](scout_ws/README.md)
+[快速启动](ROS2.md) · [GPU 感知耗时、复测与回退](scout_ws/src/scout_perception/PERFORMANCE.md) · [导航提速与 ROS 频率复测](scout_ws/src/scout_navigation/PERFORMANCE.md) · [演示与参数](scout_ws/tools/SCOUT_DEMO.md) · [源码](scout_ws/src) · [实验历史](scout_ws/README.md)
 
 ## 1. 确认接手的代码
 
