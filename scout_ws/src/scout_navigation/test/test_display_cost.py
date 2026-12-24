@@ -71,3 +71,85 @@ def test_heading_choice_is_keyed_by_all_current_headings():
                 answer = tuple(min(heads, key=lambda h: (abs(remainder(T.TH[h]-a, 2*pi)), h))
                                for a in (yaw, yaw+pi))
                 assert _arrival_heads(dx, dy, heads) == answer
+
+
+def test_roadmap_projection_only_reuses_unchanged_current_geometry():
+    from types import SimpleNamespace
+    from scout_navigation.messages import RoadmapBuffer, markers
+
+    a, b = (-128, 127), (-109, 120)
+    calls = []
+
+    def nearby(xy):
+        calls.append(xy)
+        other = b if xy == a else a
+        return [(*other, h, None) for h in (0, 8)] if other in g.sites else []
+
+    g = SimpleNamespace(sites={}, unvisited=set(), _nearby=nearby, feedback=[], edges={})
+    e = SimpleNamespace(graph=g, decision=None)
+    cache = RoadmapBuffer()
+    last = None
+    for i in range(10):
+        header = Header(frame_id='map' if i < 4 else 'odom')
+        header.stamp.sec = i
+        z = .13 if i < 5 else (.14 if i < 8 else -.0)
+        heads = (0, 8) if i < 3 else (8, 0, 12)
+        g.sites = {a: (a, heads, 10)}
+        if i not in (2, 6):
+            g.sites[b] = b, (1, 4), 11
+        if i == 7:
+            g.sites.clear()
+        if i % 2:
+            g.unvisited = {a}
+            g.edges = {((*a, 0), (*b, 1)): {'ok': True}}
+            g.feedback = []
+            e.decision = {'choice': {'goal': (*b, 1)}}
+        else:
+            g.unvisited = {b}
+            g.edges = {}
+            g.feedback = [dict(status='withdrawn', start=(*a, 0), target=(*b, 1))]
+            e.decision = None
+        calls.clear()
+        result = cache.update(header, e, z)
+        assert calls == list(g.sites)
+        assert len(cache.sites) == len(g.sites)
+        assert list(map(serialize_message, result)) == list(map(serialize_message, markers(header, e, z)))
+        if g.sites:
+            now = cache.sites[a, heads][0]
+            assert (now is last) == (i in (1, 2, 4, 6, 9))
+            last = now
+        else:
+            last = None
+
+
+def test_route_buffer_reuses_only_identical_immutable_samples():
+    from scout_navigation.messages import RouteBuffer
+    from math import nextafter
+
+    saved = RouteBuffer()
+    points = [(0., -0., 0.), (1., 0., .2), (1., 0., .7), (2., 1., pi)]
+    for i, z in enumerate([0., 0., 0., -0., -0., .4, .4, .4]):
+        header = Header(frame_id='map' if i < 2 else 'new')
+        header.stamp.nanosec = 12*i
+        if i == 1:
+            points = [(nextafter(0., 1.), -0., 0.)] + points[1:]
+        if i == 2:
+            points = [(1., .0, .21)] + points[2:]
+        if i == 4:
+            points = [list(points[0]), *points[1:]]
+        if i == 5:
+            points[0][0] = -1.
+        if i == 6:
+            points[0][0] = -2.
+        if i == 7:
+            points = []
+        msg = saved.update(header, points, z)
+        assert msg.header is not header
+        assert serialize_message(msg) == serialize_message(path(header, points, z))
+        if i in (1, 2, 4, 6):
+            assert msg.poses[-1] is old.poses[-1]
+            assert msg.poses[0] is not old.poses[0]
+        if i in (3, 5):
+            assert msg.poses[-1] is not old.poses[-1]
+        assert len(saved.previous) == sum(type(p) is tuple for p in points)
+        old = msg

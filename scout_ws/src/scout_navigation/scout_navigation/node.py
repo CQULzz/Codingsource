@@ -2,6 +2,7 @@
 import json
 from collections import OrderedDict
 from math import isfinite
+from time import perf_counter
 
 import rclpy
 from geometry_msgs.msg import PoseStamped
@@ -18,7 +19,8 @@ from visualization_msgs.msg import Marker, MarkerArray
 from . import grid_backend
 from .engine import Engine, swept_cells
 from .handoff import Handoff, check_options
-from .messages import TrajectoryBuffer, decode_grid, markers, observed, path, prior_marker, stamp_ns, stamped, xytheta
+from .messages import (RoadmapBuffer, RouteBuffer, TrajectoryBuffer, decode_grid, markers,
+                       observed, path, prior_marker, stamp_ns, stamped, xytheta)
 
 
 def reliable(depth=1, durable=True):
@@ -134,16 +136,25 @@ class Planner(Node):
             ("exploration_targets", MarkerArray), ("actions", String), ("navigation_status", String)]}
         # Only the real publisher receives immutable pre-serialized bytes.
         # Typed transports and tests may retain earlier message objects.
+        self._route_buffer = RouteBuffer() if type(self.out["path"]) is Publisher else None
         self._trajectory_buffer = (TrajectoryBuffer() if type(self.out["trajectory"]) is Publisher
                                    else None)
+        self._roadmap_buffer = (RoadmapBuffer() if type(self.out["roadmap"]) is Publisher
+                                else None)
         self.create_subscription(GridMap, "/scout/ht", self.grid, reliable(3))
         self.create_subscription(Odometry, "/scout/odom", self.odom, reliable(64, not self.sim))
         self.create_subscription(PoseStamped, param("goal_topic", "/goal_pose"), self.goal, 5)
         if self.sim:
             self.create_subscription(String, "/scout/execution_status", self.execution, reliable(8))
+        # Subscriptions already exist. Prepare the static geometry before
+        # spinning so the first usable site cannot stall a live map callback.
+        started = perf_counter()
+        grid_backend.prepare_geometry()
+        setup_ms = (perf_counter() - started)*1000
         self.get_logger().info(f"Waiting for matched GridMap and odometry, frame={self.frame} "
                                f"mode={self.e.mode} search_profile={self.e.search_profile} sim_prior={self.sim} "
-                               f"grid_backend={'native' if grid_backend.ops is not None else 'python'}")
+                               f"grid_backend={'native' if grid_backend.ops is not None else 'python'} "
+                               f"geometry_setup_ms={setup_ms:.2f}")
 
     def grid(self, msg):
         self.join(msg, self.maps, 3)
@@ -267,7 +278,9 @@ class Planner(Node):
             self.handoff.annotate(row, e.mission)
         if not self.sim:
             row["replay_revision"] = replay_revision(self)
-        roadmap, candidates = markers(h, e, self.z+.13)
+        geometry = getattr(self, "_roadmap_buffer", None)
+        roadmap, candidates = (geometry.update(h, e, self.z+.13) if geometry is not None
+                               else markers(h, e, self.z+.13))
         if self.sim and row.get("prior_cells"):
             # The body envelope and directional readers have different support tests.
             body = swept_cells(e.path, e.word) if row.get("swept_prior_cells") else ()
@@ -283,9 +296,11 @@ class Planner(Node):
                         exploration_targets=candidates)
         if e.target is not None:
             messages["goal"] = stamped(h, e.target, self.z+.15)
+        route = getattr(self, "_route_buffer", None)
+        local_path = route.update(issue, e.path, self.z) if route is not None else path(issue, e.path, self.z)
         messages.update(global_path=path(issue, e.hubs, self.z+.16),
                         actions=record({k: row[k] for k in ("stamp_ns", "plan_ns", "version", "ok", "word")}),
-                        path=path(issue, e.path, self.z), navigation_status=record(row))
+                        path=local_path, navigation_status=record(row))
         log = (f"v{row['version']} t={self.last} {row['status']}, "
                f"{row['sites']} hubs, {row['path_poses']} poses, "
                f"{row['map_ms']:.0f}+{row['planner_ms']:.0f} ms")

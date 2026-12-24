@@ -116,3 +116,74 @@ def test_control_window_needs_monotonic_readbacks_and_receipts(tmp_path, defect)
     write_simulation(tmp_path, defect)
     with pytest.raises(ValueError, match="non-increasing|receipt"):
         read(tmp_path, "exploration", 6, True)
+
+
+def host_logs(folder, defect=None):
+    write_simulation(folder)
+    path = folder / "exploration.log"
+    pose_path = folder / "exploration-sim" / "trajectory.jsonl"
+    poses = list(map(json.loads, pose_path.read_text().splitlines()))
+    log = []
+
+    def entry(node, ns, payload):
+        s, part = divmod(ns, 1_000_000_000)
+        return f"[INFO] [{s}.{part:09d}] [{node}]: {payload}"
+
+    for i, (a, b) in enumerate(zip(poses, poses[1:]), 1):
+        start, stamp = a["wall_ns"], a["stamp_ns"]
+        # 60 ms perception + 20 ms navigation. Split all spare time
+        # between incoming transport, output work, and the next readback.
+        spare = b["wall_ns"] - start - 80_000_000
+        sensor = start + 60_000_000 + spare//5
+        planner = sensor + 20_000_000 + spare//5
+        diag = dict(frame=i, ns=stamp, pipeline_ms=50., map_ms=15., ht_ms=25.,
+                    process_publish_ms=60.)
+        log.append(entry("scout_perception", sensor, json.dumps(diag)))
+        if defect == "missing" and i == 1:
+            continue
+        if defect == "clock" and i == 4:
+            planner = b["wall_ns"] + 1
+        if defect == "overlap" and i == 4:
+            planner = sensor + 1
+        if defect == "stamp" and i == 4:
+            stamp += 1
+        message = f"v{i} t={stamp} revalidated, 8 hubs, 10 poses, 15+5 ms"
+        log.append(entry("scout_planner", planner, message))
+    if defect == "duplicate":
+        log.append(log[-1])
+    if defect == "sensor":
+        log.append(log[-2])
+    if defect == "tail":
+        diag.update(frame=7, ns=poses[-1]["stamp_ns"])
+        log.append(entry("scout_perception", poses[-1]["wall_ns"]+60_000_000, json.dumps(diag)))
+    path.write_text("\n".join(log))
+
+
+@pytest.mark.parametrize("case", [None, "tail"])
+def test_optional_host_estimates_account_for_remainder(tmp_path, case):
+    host_logs(tmp_path, case)
+    report, _ = read(tmp_path, "exploration", 6, host_timing=True)
+    phases = report["simulation"]["phases"]
+    for block in [report["simulation"]["overall"], *phases.values()]:
+        pieces = block["estimated_remainder"]
+        for key in ("ms", "percent"):
+            assert sum(r[key] for r in pieces.values()) == pytest.approx(
+                block["mean_period_breakdown"]["remainder"][key])
+        peak = block["slowest_interval"]
+        assert peak["step_ms"] == block["step_ms"]["max"]
+        assert peak["step_ms"] == pytest.approx(
+            peak["perception_with_io_ms"] + peak["navigation_map_ms"] + peak["planner_ms"] +
+            sum(peak["estimated_remainder_ms"].values()))
+    assert report["simulation"]["overall"]["slowest_interval"]["version"] == 4
+    assert phases["return_home"]["slowest_interval"]["version"] == 6
+    assert phases["exploration"]["estimated_remainder"]["readback_to_perception"]["ms"] == 14.
+    assert phases["return_home"]["estimated_remainder"]["planner_log_to_next_readback"]["ms"] == 12.
+    with pytest.raises(ValueError, match="synchronous simulation"):
+        read(tmp_path, "replay", 6, host_timing=True)
+
+
+@pytest.mark.parametrize("defect", ["stamp", "clock", "overlap", "duplicate", "missing", "sensor"])
+def test_host_estimates_reject_bad_or_unpaired_log_clocks(tmp_path, defect):
+    host_logs(tmp_path, defect)
+    with pytest.raises(ValueError, match="host"):
+        read(tmp_path, "exploration", 6, host_timing=True)

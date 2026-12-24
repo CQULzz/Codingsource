@@ -67,6 +67,34 @@ def path(header, points, z):
     return Path(header=header, poses=[stamped(header, p, z) for p in points])
 
 
+class RouteBuffer:
+    """Immediate CDR only. Retain poses of unmodified tuples in a carried route."""
+    def __init__(self):
+        self.header = Header()
+        self.height = None
+        self.previous = {}
+
+    def update(self, header, points, z):
+        self.header.stamp = header.stamp
+        self.header.frame_id = header.frame_id
+        height = float(z).hex()
+        old = self.previous if height == self.height else {}
+        current = {}
+        message = Path(header=self.header)
+        for p in points:
+            saved = old.get(id(p))
+            # A fresh measured start, even if very close, must be re-encoded.
+            if saved is not None and saved[0] is p:
+                pose = saved[1]
+            else:
+                pose = stamped(self.header, p, z)
+            if type(p) is tuple:
+                current[id(p)] = p, pose
+            message.poses.append(pose)
+        self.previous, self.height = current, height
+        return message
+
+
 class TrajectoryBuffer:
     """A private Path for immediate serialization on the single-threaded planner.
 
@@ -229,8 +257,38 @@ def prior_marker(header, mission, z, body):
     return mark
 
 
-def markers(header, engine, z):
-    m, g = engine.mission, engine.graph
+def _hub_points(xy, heads, z):
+    a = Point(x=float(xy[0])*T.S, y=float(xy[1])*T.S, z=float(z+.01))
+    fan = []
+    for h in heads:
+        fan.extend((a, Point(x=a.x+.21*cos(T.TH[h]), y=a.y+.21*sin(T.TH[h]), z=a.z)))
+    return a, tuple(fan)
+
+
+class RoadmapBuffer:
+    """Private read-only point geometry for the immediate CDR writer only."""
+    def __init__(self):
+        self.height = None
+        self.sites = {}
+
+    def update(self, header, engine, z):
+        height = float(z).hex()
+        previous = self.sites if height == self.height else {}
+        current = {}
+
+        def hub(xy, heads, level):
+            key = xy, tuple(heads)
+            current[key] = previous.get(key) or _hub_points(xy, key[1], level)
+            return current[key]
+
+        result = markers(header, engine, z, _hub=hub)
+        # Drop disappeared sites. Never retain a graph, edge, stamp or decision.
+        self.sites, self.height = current, height
+        return result
+
+
+def markers(header, engine, z, *, _hub=_hub_points):
+    g = engine.graph
     out = MarkerArray()
 
     def layer(label, kind, size, color, target=out):
@@ -258,14 +316,20 @@ def markers(header, engine, z):
     proposed = layer("candidate_only", Marker.LINE_LIST, .025, (.37, .43, .56, .80))
     passed = layer("verified_arcs", Marker.LINE_LIST, .055, (.98, .72, .03, 1.))
     withdrawn = layer("withdrawn_arcs", Marker.LINE_LIST, .055, (.95, .09, .49, 1.))
+    projected = {}
+
+    def at_base(xy):
+        if xy not in projected:
+            projected[xy] = point(xy)
+        return projected[xy]
+
     for xy, hs, _ in g.sites.values():
-        (unseen if xy in g.unvisited else hubs).append(point(xy, .01))
-        a = point(xy, .01)
-        for h in hs:
-            directions.extend([a, Point(x=a.x+.21*cos(T.TH[h]), y=a.y+.21*sin(T.TH[h]), z=a.z)])
+        centre, fan = _hub(xy, hs, z)
+        (unseen if xy in g.unvisited else hubs).append(centre)
+        directions.extend(fan)
         for other in sorted({v[:2] for v in g._nearby(xy)}):
             if other > xy:
-                proposed.extend([point(xy), point(other)])
+                proposed.extend([at_base(xy), at_base(other)])
     for (u, v), item in g.edges.items():
         if item["ok"]:
             edge(passed, u, v, .05)

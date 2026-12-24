@@ -10,7 +10,7 @@
 
 项目包含五个协作包。scout_perception 从点云生成方向地图，scout_navigation 验证整车路径，scout_exploration 选择探索目标，scout_sim 提供仿真和控制，scout_bringup 统一启动与显示。外部 HT 和建图权重、GPU Python 环境、bag、场景、SDK 与本机 evidence 档案不随 Git 分发。回放不发布底盘控制，仿真仅控制虚拟实体。本分支未接实车驱动。
 
-导航构建时会尝试编译可选的 C++17 网格扩展。要启用它，请预先准备 C++17 编译器和与当前 Python 配套的开发头文件（Ubuntu 系统 Python 可用 `g++` 和 `python3-dev`）。默认 `SCOUT_GRID_BACKEND=auto`，启动日志显示 `grid_backend=native` 或 `grid_backend=python`。没有编译出扩展时自动使用 Python。显式设置 `SCOUT_GRID_BACKEND=native` 可在缺少扩展时报错，`SCOUT_GRID_BACKEND=python` 可强制回退。感知默认 `SCOUT_PERCEPTION_PROFILE=optimized`，可设为 `reference` 对照原始计算。两项都要在启动进程前设置。
+导航构建时会尝试编译可选的 C++17 网格扩展。要启用它，请预先准备 C++17 编译器和与当前 Python 配套的开发头文件（Ubuntu 系统 Python 可用 `g++` 和 `python3-dev`）。默认 `SCOUT_GRID_BACKEND=auto`，启动日志显示 `grid_backend=native` 或 `grid_backend=python`。扩展缺失或仍为缺少新接口的旧版时自动使用 Python。显式设置 `SCOUT_GRID_BACKEND=native` 可在这两种情况下中止，`SCOUT_GRID_BACKEND=python` 可强制回退。升级后重新执行 `./scout build`，仅更新 Python 源码不会重新编译扩展。感知默认 `SCOUT_PERCEPTION_PROFILE=optimized`，可设为 `reference` 对照原始计算。两项都要在启动进程前设置。
 
 ## 获取代码和配置资产
 

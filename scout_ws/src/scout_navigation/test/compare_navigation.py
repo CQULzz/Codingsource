@@ -84,7 +84,7 @@ def compare(a, b, rows, frame):
         require(np.array_equal(tile, b.driven_tiles[key]), "driven footprint")
 
 
-def check_messages(engines, ns, frame, history):
+def check_messages(engines, ns, frame, history, geometry, route):
     """Serialize outside timing. Do not warm neighbour caches for a later plan."""
     from _scout_reference import messages as old
     from scout_navigation import messages as new
@@ -100,9 +100,11 @@ def check_messages(engines, ns, frame, history):
                         transport.observed(header, e.mission, .01, undriven=True),
                         (history.update(header, e.trajectory, .06) if transport is new
                          else transport.path(header, e.trajectory, .06)),
-                        transport.path(header, e.path, 0.),
+                        (route.update(header, e.path, 0.) if transport is new
+                         else transport.path(header, e.path, 0.)),
                         transport.path(header, e.hubs, .16),
-                        *transport.markers(header, e, .13))
+                        *(geometry.update(header, e, .13) if transport is new
+                          else transport.markers(header, e, .13)))
             return list(map(serialize_message, messages))
         finally:
             e.graph.neighbors = previous
@@ -115,8 +117,8 @@ def run(args):
     engines = [cls(args.goal, sim_prior=args.source == "sim")
                for cls in (reference_engine(args.reference), Engine)]
     if args.check_messages:
-        from scout_navigation.messages import TrajectoryBuffer
-        history = TrajectoryBuffer()
+        from scout_navigation.messages import RoadmapBuffer, RouteBuffer, TrajectoryBuffer
+        history, geometry, route = TrajectoryBuffer(), RoadmapBuffer(), RouteBuffer()
     times, statuses = [], Counter()
     for i, packet in enumerate(islice(stream(args.source, args.directory), args.frames)):
         rows, elapsed = [None, None], [None, None]
@@ -130,7 +132,7 @@ def run(args):
             rows[j] = row
         compare(*engines, rows, i+1)
         if args.check_messages:
-            check_messages(engines, packet[0]["ns"], i+1, history)
+            check_messages(engines, packet[0]["ns"], i+1, history, geometry, route)
         times.append(elapsed)
         statuses[row["status"]] += 1
         print(json.dumps(dict(frame=i+1, ns=int(packet[0]["ns"]),

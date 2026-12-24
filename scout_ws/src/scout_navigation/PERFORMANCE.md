@@ -1,5 +1,121 @@
 # Scout 导航提速与复测
 
+## 2026 年 12 月 25 日 · 导航与返航复测
+
+基线为 [145305e](https://github.com/CQULzz/Codingsource/commit/145305e6918d717556d843e1160a9efac747b82a)。同一台 Jetson AGX Orin、ROS 2 Humble、CycloneDDS，两版均使用各自的 ARM64 原生扩展、`optimized` 感知和相同外置权重。关闭 RViz，OpenBLAS、OpenMP 各用一个线程，未更改功耗模式。传感器输入、HT8 FP32、4 cm 网格、八向评分、方向门限、先验范围和整车扫体规则保持一致。每次独立启动，顺序运行。机器负载、温度和缓存会影响结果，短程的小幅变化尤其需要复测。
+
+### 长程返航
+
+Indoor 采用 `pair_path_ticks`、`return_after_s:=30` 和 `return_profile:=detour`。两版各 746 次实体回读、745 个有同戳授权的控制间隔，末帧没有下一步控制。所有已执行区间的非计时导航结果、动作、位姿、点云摘要和受检话题记录均一致。频率按第 4 个样本到末样本之间的实际间隔数除以墙钟时间。前三帧仍核对内容。
+
+| 阶段 | 计时间隔 | 旧版 → 本版 | 本版平均间隔 | 中位间隔 | P95 | 最长间隔 |
+|---|---:|---:|---:|---:|---:|---:|
+| 去程，版本 4–300 | 297 | 2.671 → 3.004 Hz | 332.89 ms | 322.05 ms | 396.28 ms | 787.74 ms |
+| 返程，版本 301–745 | 445 | 2.305 → 2.672 Hz | 374.30 ms | 363.19 ms | 465.56 ms | 798.74 ms |
+| 全程 | 742 | 2.439 → 2.795 Hz | 357.72 ms | 344.16 ms | 454.49 ms | 798.74 ms |
+
+全程实体频率提升 **14.6%**。平均间隔减少 52.27 ms，其中导航地图与规划计时合计从 115.73 降至 79.23 ms。每步推进 100 ms 仿真时间，742 个计时间隔都超过 100 ms。最慢为第 514 个区间，其中地图用时 67.73 ms、规划用时 20.86 ms，导航日志至下一次实体回读约 493.63 ms。去程最慢的第 196 个区间里，规划本身占了 449.64 ms。**未达到稳定 10 Hz。**
+
+| 同步闭环每步 | 旧均值 | 新均值 | 新占比 |
+|---|---:|---:|---:|
+| 高程融合、筛选和上下文 | 31.56 ms | 30.15 ms | 8.4% |
+| HT8 推理和方向输出检查 | 72.83 ms | 71.32 ms | 19.9% |
+| 感知计算的其他部分 | 8.58 ms | 7.88 ms | 2.2% |
+| 感知输入和发布等 | 25.84 ms | 25.41 ms | 7.1% |
+| 导航地图、接入和路网更新 | 91.86 ms | 64.83 ms | 18.1% |
+| 规划 | 23.88 ms | 14.40 ms | 4.0% |
+| 实体回读至感知开始，估算 | 15.16 ms | 15.30 ms | 4.3% |
+| 感知与导航日志之间扣除地图和规划，估算 | 48.10 ms | 38.39 ms | 10.7% |
+| 导航日志至下次实体回读，估算 | 92.19 ms | 90.05 ms | 25.2% |
+| 合计 | 409.99 ms | 357.72 ms | 100% |
+
+合计行上方的三项按同机日志和实体回读时间估算，含消息传输与配对、导航输出、控制、仿真推进、下一次雷达扫描与等待。日志时间戳接近发布完成时刻，无法据此把整段时间归给某一个节点。各项以相同 742 个间隔的均值计算，尾差来自四舍五入。
+
+从第 301 帧开始返航，第 380 与 410 帧选择两个局部站，第 482 帧恢复直达原点的完整路径。第 745 和 746 次回读均已回到初姿并停稳。路程 22.6932 m，倒行 8.6999 m，去重实测面积 3.8112 → 95.9392 m²。以 0.97 m × 0.74 m 包络计算，338 个完整平移区间处于 3 m 先验圈外。另用 0.93 m × 0.70 m 包络独立检查 2,785 个扫体区间与 33,432 个支撑探针，未见异常。这是使用起点先验的定高仿真，未验证轮地接触、制动或实车安全。
+
+把模板生成移到启动阶段之前，开发版长程实测为 2.817 Hz。表格采用最终安装版复测值，两轮不合并。最终版在末次停稳回读后用 SIGINT 退出，Humble 的 `rclpy` 在关闭阶段记录一次订阅协程未等待的警告，随后五个进程均正常退出。没有第 746 帧的新路径或导航回执，该帧未再控制车辆。任务核验和逐帧比对只使用已执行的 745 个区间。
+
+### 回放与短程
+
+| 十月实录，共 358 帧 | 145305e | 本版 |
+|---|---:|---:|
+| 默认串行，同戳回执频率 | 4.073 Hz | **4.339 Hz** |
+| 默认串行，独立订阅端导航频率 | 4.072 Hz | 4.339 Hz |
+| 感知计算中位数 | 110.50 ms | 108.19 ms |
+| 导航地图与规划合计中位数 | 59.60 ms | 49.50 ms |
+| 原始消息开始处理至回执，中位数 | 235.94 ms | 221.86 ms |
+| 同上，P95 | 284.10 ms | 257.83 ms |
+| 同上，最长 | 450.03 ms | 397.28 ms |
+| 两轮预取，同戳回执频率 | 6.599、6.514 Hz | **6.740、6.730 Hz** |
+
+每轮均检查 358 次同戳回执和受检话题，含锁定目标后才产生的 339 条目标消息。各轮非计时结果和话题摘要与旧版一致。197 帧 `unsupported_pose`、153 帧 `unsafe_ingress`、3 帧 `no_verified_hub`、3 帧 `verified`、2 帧 `hybrid_budget`。频率包含拒绝和搜索耗尽。两轮 `overlap_replay:=true` 都运行至文件末尾，单帧处理至回执中位数分别为 221.72 和 225.32 ms，P95 分别为 274.17 和 282.77 ms。预取只提高连续回放吞吐，仿真不使用该调度。感知实现本轮未改，小幅时间变化不归因于网络提速。
+
+Indoor 以 `pair_path_ticks` 探索，3 秒仿真时间切返航。实体回读频率 3.194 → **3.297 Hz**，59 个计时间隔中位数 306.53 → 296.28 ms，P95 为 363.20 → 328.42 ms。两版匹配 63 次实体回读和 62 个授权区间。第 31 帧切换，第 61 帧停稳。行驶 2.32 m，倒行 1.16 m，回到初姿，去重实测 32.7056 m²。末帧没有后续动作，未收到对应的新路径和导航回执。独立检查 178 个扫体区间、2,148 个地面支撑探针，均未报警。此短程没有离开起点 3 m 先验。
+
+### 实现与冷启动
+
+- [网格后端](scout_navigation/grid_backend.py)把静态模板按原跨度及方向读取顺序交给 [C++17 扩展](native/grid_ops.cpp)。逐版检查当前姿态的支撑、否决、低分记录和方向。缺分时沿用读数格与车心两处均需先验的条件。遇到待补分数、风险否决或自定义评分实现时，动作走原 Python 检查。计量层和自定义支撑读取也保留原路径。
+- 全局排序和合并跨图块的狭口。旧版停车全部失败的记录只在对应区域的几何证据仍一致时复用。完整扫体的实测、先验、硬障与过期计数一次遍历完成。旧低分合并复用同次调用的整数坐标，保留有符号零及写入次序。
+- [路径与路网消息](scout_navigation/messages.py)只在单线程即刻序列化时复用。重新实测的起点每帧重新编码。余段仅复用同一不可变姿态元组，高度有变化则重建。路网点按坐标、朝向列表和高度匹配。发送前仍验证完整消息组并更新所有时戳。
+- 初版把静态几何推迟到首个可用站点，十月第 14 帧的地图更新一度耗时 469.31 ms。单独测量 64 个动作模板首次生成约 443 ms。现于节点开始处理回调前准备 16 个停车与 64 个动作模板，不读取地图或生成决策。本次串行启动日志 `geometry_setup_ms=500.23`，同一帧地图更新 26.86 ms，处理至回执 185.27 ms。初始化成本单列，仍在进程启动时发生。
+
+### 固定输入逐帧核验
+
+[离线配对](test/compare_navigation.py)对每个输入轮换两版引擎的执行次序，计时只覆盖 `ingest` 和 `plan`，不含感知、ROS 传输与对照。前三帧仍比对，不计耗时。九月、十月采用自动目标，Indoor 使用固定目标 `3.2,0,0` 和同一仿真先验。
+
+| 输入 | 帧数 | 地图与规划中位数，旧 → 新 | 降幅 | P95，旧 → 新 |
+|---|---:|---:|---:|---:|
+| 十月实录 | 358 | 60.06 → 51.81 ms | 13.7% | 107.05 → 96.78 ms |
+| 九月实录 | 64 | 44.31 → 29.96 ms | 32.4% | 167.08 → 168.02 ms |
+| Indoor 定点导航 | 82 | 55.98 → 36.50 ms | 34.8% | 63.95 → 42.90 ms |
+
+**504/504 帧匹配。** 对照非计时状态、动作、路径、接入、路网、低分历史与动作检查缓存的写入次序、已评分字节和行驶足迹。两张占据图、轨迹、路径及标记均比较序列化字节。九月 P95 略升。离线脚本直接调用 `Engine`，不经过节点启动时的模板准备。离线最大值出现在十月第 14 帧和九月第 20 帧，分别为 456.40 和 450.00 ms。单独集成 `Engine` 的应用可在接收观测前调用 `scout_navigation.grid_backend.prepare_geometry()`。
+
+另在 `detour01_return_indoor_30_01` 上按时间重建 745 帧。每帧三份输入和十份输出，共 9,685 个文件的版本、话题、时间戳和 SHA-256 均与归档清单相符。重建结果有 15 帧 `verified`、727 帧 `revalidated`、2 帧 `verified_prefix` 和 1 帧 `at_goal`。导航状态只忽略 `map_ms`、`planner_ms` 与 `scoring_ms`，其他九个输出核对 CDR 字节，只允许 CycloneDDS 的四字节边界补零。此项用于确认输出一致性，未计作另一轮闭环。
+
+### 在同一台机器复测本次改动
+
+按[交接手册](../../../HANDOFF.md)准备外部资源。在两个独立目录分别构建 `145305e` 和本版，使用各自的安装目录。两边都应显示 `grid_backend=native`。旧版也有原生扩展，仅导出它的 Python 文件会得到不等价的基线。当前版默认 `SCOUT_GRID_BACKEND=auto`，扩展缺失或仍为缺少本轮接口的旧文件时会自动使用 Python。强制 `native` 时会报错。仅回放可用 `./scout build replay` 构建四个包，仿真用 `./scout build`。
+
+把 `OLD_ROOT` 设为可信的旧版仓库根目录。`SEPTEMBER_HT` 指向九月 `frame_*.npz` 目录，`OCTOBER_HT` 含以帧号命名的子目录，每个子目录有 `ht.cdr` 与 `odom.cdr`。`INDOOR_OBS` 为 `indoor_farwirecmu01/observations`。在本版仓库根目录执行以下命令。归档和模型均须另外准备。
+
+```bash
+source /opt/ros/humble/setup.bash
+source scout_ws/install/local_setup.bash
+export SCOUT_GRID_BACKEND=native OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+TEST=scout_ws/src/scout_navigation/test
+REF="$OLD_ROOT/scout_ws/install/scout_navigation/lib/python3.10/site-packages/scout_navigation"
+python3 -B -m pytest -q "$TEST/test_grid_backend.py" "$TEST/test_display_cost.py" "$TEST/test_return_capture.py" "$TEST/test_ros_rates.py"
+python3 -B "$TEST/compare_navigation.py" sim "$INDOOR_OBS" --reference "$REF" --check-messages --frames 82 --goal 3.2,0,0
+python3 -B "$TEST/compare_navigation.py" cdr "$OCTOBER_HT" --reference "$REF" --check-messages --frames 358
+python3 -B "$TEST/compare_navigation.py" npz "$SEPTEMBER_HT" --reference "$REF" --check-messages --frames 64
+```
+
+另用 [compare_return.py](test/compare_return.py) 复核长程。`WIRE` 指向 `detour01_return_indoor_30_01/wire`，同级须有 `arrival.jsonl`。每次读入同戳 `odom`、`ht` 和本帧第一条 `execution_status`。第一帧应空闲，从第二帧起把上次路径时戳、回执时戳和来源版本与上次下发结果核对。程序使用 ROS 消息类型和反序列化库，离线运行，不发控制。
+
+```bash
+python3 -B "$TEST/compare_return.py" "$WIRE" --frames 745
+```
+
+要实测 ROS 2，按下方历史记录中「ROS 2 回放和仿真」与「可选预取」的参数采集两版数据。旧版换成 `145305e`。每次长程使用新的 `OUT`，把短程的 `return_after_s:=3` 换成 `return_after_s:=30 return_profile:=detour`，保留 `exploration.log`、`exploration.jsonl` 和 `exploration-sim/` 命名。先确认每版都已回到初姿、停稳且整段审计通过。设 `LONG_BEFORE`、`LONG_AFTER` 为两轮长程的 `OUT`。这里的帧数来自两轮共同执行的区间，其他路线需按实际调整。
+
+```bash
+(
+  set -e
+  for RUN in "$LONG_BEFORE" "$LONG_AFTER"; do
+    ./scout audit --mode return --require-outside-prior \
+      --events "$RUN/exploration.jsonl" --trajectory "$RUN/exploration-sim/trajectory.jsonl"
+    python3 -B scout_ws/src/scout_sim/scripts/check_sweep.py \
+      "$RUN/exploration-sim/gazebo_mesh.f64" "$RUN/exploration-sim/trajectory.jsonl"
+  done
+  python3 -B "$TEST/compare_ros_rates.py" exploration "$LONG_BEFORE" "$LONG_AFTER" --frames 745 --host-timing
+)
+```
+
+`--host-timing` 包含 `--check-topics`。只有仿真端、感知和导航日志都来自同一主机且采用默认 ROS 时间戳格式时，才适合用它拆分 `mean_period_breakdown.remainder`。报告的 `slowest_interval` 给出各阶段最慢一步的版本和耗时明细。`estimated_remainder` 的三项相加对应原余额，百分比仍以全周期为分母。发现受控窗口内日志缺帧、重复、错戳、时钟逆序或分项为负时会拒绝估算。没有上述日志时用 `--check-topics` 保留原统计。
+
+---
+
 ## 2026 年 12 月 24 日全程回放与闭环
 
 在同一台 Jetson AGX Orin 上对照 [b304e37](https://github.com/CQULzz/Codingsource/commit/b304e370ce6e356dd4e8389f2de30b90a28c4906) 的已安装优化版。ROS 2 Humble，CycloneDDS，关闭 RViz，OpenMP 与 OpenBLAS 各一个线程，原始权重、FP32、4 cm、八方向和规划门限不变。运行中不切换功耗模式。每个版本独立启动，按顺序运行。以下表格的默认方式用一组前后对照，另列可选调度复测。机器负载、缓存及温度会影响单次数字。

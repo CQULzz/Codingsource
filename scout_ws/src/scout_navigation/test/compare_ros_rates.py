@@ -54,7 +54,54 @@ def timed_modules(metrics, rows):
     )
 
 
-def simulation_periods(poses, rows, metrics):
+def host_intervals(logfile, poses, rows, metrics):
+    """Split the residual using same-host log timestamps, never callback arrival order.
+
+    The logging calls follow the publications. These are estimates of groups
+    of work, not exact timers for DDS, the controller, or Gazebo.
+    """
+    sensor, planner = [], []
+    pattern = re.compile(r"\[INFO\] \[(\d+)\.(\d{9})\] \[(scout_perception|scout_planner)\]: (.*)$")
+    with logfile.open() as stream:
+        for line in stream:
+            match = pattern.search(line)
+            if not match:
+                continue
+            wall_ns, msg = int(match[1]+match[2]), match[4]
+            if match[3] == "scout_perception":
+                if '"pipeline_ms"' in msg:
+                    info = json.loads(msg)
+                    sensor.append((info["frame"], info["ns"], wall_ns))
+            else:
+                key = re.match(r"v(\d+) t=(\d+) .+, \d+ hubs, \d+ poses,", msg)
+                if key:
+                    planner.append((int(key[1]), int(key[2]), wall_ns))
+
+    # The last readback can already have a perception log but no dispatch.
+    # Reject repeated or missing keys anywhere inside the controlled window.
+    expected = [(r["version"], r["stamp_ns"]) for r in rows]
+    for name, lines in (("perception", sensor), ("planner", planner)):
+        if ([(v, s) for v, s, _ in lines[:len(rows)]] != expected or
+                any(v <= expected[-1][0] or s <= expected[-1][1] for v, s, _ in lines[len(rows):])):
+            raise ValueError("missing, duplicated or misaligned " + name + " host timestamp")
+
+    pieces = []
+    for i, row in enumerate(rows):
+        first, last = poses[i]["wall_ns"], poses[i+1]["wall_ns"]
+        published, dispatched = sensor[i][2], planner[i][2]
+        group = {
+            "readback_to_perception": (published-first)/1.e6-metrics[i]["process_publish_ms"],
+            "between_logs_excluding_navigation": (dispatched-published)/1.e6-row["map_ms"]-row["planner_ms"],
+            "planner_log_to_next_readback": (last-dispatched)/1.e6,
+        }
+        if (not first <= published <= dispatched <= last or
+                not all(np.isfinite(v) and v >= 0. for v in group.values())):
+            raise ValueError(f"overlapping or inconsistent host clocks at version {row['version']}")
+        pieces.append(group)
+    return pieces
+
+
+def simulation_periods(poses, rows, metrics, host=None):
     """Attribute one readback interval to the result authorizing its motion.
 
     Version k determines the step from pose k to pose k+1. The last pose
@@ -77,12 +124,24 @@ def simulation_periods(poses, rows, metrics):
         durations = [wall[i] for i in ids]
         elapsed = sum(durations)
         modules = timed_modules([metrics[i] for i in ids], [rows[i] for i in ids])
-        return dict(intervals=len(ids), first_version=ids[0]+1, last_version=ids[-1]+1,
-                    wall_s=elapsed/1000., entity_hz=len(ids)*1000./elapsed,
-                    real_time_factor=sum(sim[i] for i in ids)/elapsed,
-                    within_sim_step=sum(wall[i] <= sim[i] for i in ids),
-                    step_ms=latency(durations),
-                    mean_period_breakdown=mean_breakdown(modules, period_ms=elapsed/len(ids)))
+        summary = dict(intervals=len(ids), first_version=ids[0]+1, last_version=ids[-1]+1,
+                       wall_s=elapsed/1000., entity_hz=len(ids)*1000./elapsed,
+                       real_time_factor=sum(sim[i] for i in ids)/elapsed,
+                       within_sim_step=sum(wall[i] <= sim[i] for i in ids),
+                       step_ms=latency(durations),
+                       mean_period_breakdown=mean_breakdown(modules, period_ms=elapsed/len(ids)))
+        if host is not None:
+            estimates = summary["estimated_remainder"] = {}
+            for k in host[0]:
+                amount = sum(host[i][k] for i in ids)
+                estimates[k] = dict(ms=amount/len(ids), percent=100*amount/elapsed)
+            peak = max(ids, key=wall.__getitem__)
+            summary["slowest_interval"] = dict(
+                version=rows[peak]["version"], step_ms=wall[peak],
+                perception_with_io_ms=metrics[peak]["process_publish_ms"],
+                navigation_map_ms=rows[peak]["map_ms"], planner_ms=rows[peak]["planner_ms"],
+                estimated_remainder_ms=host[peak])
+        return summary
 
     return dict(overall=summarize(range(3, len(rows))),
                 phases={phase: summarize(ids) for phase, ids in phases.items()})
@@ -129,7 +188,11 @@ def details(directory, mode, rows, report, evidence, complete=False):
     return metrics
 
 
-def read(directory, mode, count, check_topics=False, complete=False):
+def read(directory, mode, count, check_topics=False, complete=False, host_timing=False):
+    if host_timing:
+        if mode != "exploration":
+            raise ValueError("host timing requires the synchronous simulation logs")
+        check_topics = True
     with (directory / (mode + ".jsonl")).open() as stream:
         events = [r for r in map(json.loads, stream) if r["topic"] == "navigation_status"]
     if complete and len(events) != count:
@@ -172,7 +235,8 @@ def read(directory, mode, count, check_topics=False, complete=False):
     if check_topics:
         metrics = details(directory, mode, rows, report, evidence, complete)
         if mode == "exploration":
-            report["simulation"] = simulation_periods(poses, rows, metrics)
+            host = host_intervals(directory / "exploration.log", poses, rows, metrics) if host_timing else None
+            report["simulation"] = simulation_periods(poses, rows, metrics, host)
     return report, evidence
 
 
@@ -186,20 +250,26 @@ if __name__ == "__main__":
                    help="also check all per-frame audit summaries and perception diagnostics")
     p.add_argument("--complete-replay", action="store_true",
                    help="require exactly this many replay results and check complete topic counts")
+    p.add_argument("--host-timing", action="store_true",
+                   help="split the simulation residual at same-host perception/planner logs, implies --check-topics")
     args = p.parse_args()
+    if args.host_timing and args.mode != "exploration":
+        p.error("--host-timing is for synchronous simulation only")
     if args.complete_replay:
         if args.mode != "replay":
             p.error("--complete-replay is for bag replay only")
         args.check_topics = True
     if args.frames < 5:
         p.error("need at least two samples after three warm-up frames")
-    before, reference = read(args.before, args.mode, args.frames, args.check_topics, args.complete_replay)
+    before, reference = read(args.before, args.mode, args.frames, args.check_topics,
+                             args.complete_replay, args.host_timing)
     if args.after is None:
         print(json.dumps(dict(frames=args.frames, mode=args.mode, warmup=3,
                               observed={k: len(v) for k, v in reference.items()},
                               report=before), indent=2))
         raise SystemExit(0)
-    after, candidate = read(args.after, args.mode, args.frames, args.check_topics, args.complete_replay)
+    after, candidate = read(args.after, args.mode, args.frames, args.check_topics,
+                            args.complete_replay, args.host_timing)
     for name, values in reference.items():
         if len(values) != len(candidate[name]):
             raise ValueError(f"{name} count differs")

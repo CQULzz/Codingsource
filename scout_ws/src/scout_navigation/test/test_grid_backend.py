@@ -245,3 +245,274 @@ def test_subtile_reuse_never_crosses_a_changed_bit(nplanes):
                 if not altered:
                     assert current.denied[key] is result
             planes[k, row, col] = False
+
+
+def full_layer(root, prior=False, dtype=np.float32):
+    from scout_navigation.terrain import Mission
+
+    m = Mission('headings', (*root, 0, 1), sim_prior=prior)
+    p = dict(ns=1, xy=(root[0]*.04, root[1]*.04, .04), h=np.zeros((241, 241), np.float32),
+             s=np.ones((8, 241, 241), dtype), ob=np.zeros((241, 241), bool))
+    for key in ('me', 'v', 'ph'):
+        p[key] = np.ones((241, 241), bool)
+    m.ingest_ht(p, task=m.task, parent=0, root=m.start)
+    return m
+
+
+def compare_heads(m, xy, group, batch=None):
+    original = Layer(m)
+    original.cache.update(m.layer.cache)
+    moves = 'FR+-' if group == tuple(range(16)) else 'FR'
+    expected = tuple(h for h in group if original.ok((*xy, h)) and
+                     any(original.ok((*xy, h), c) for c in moves))
+    batch = batch or backend.batch_for(m.layer)
+    assert batch.heads(xy, group) == expected
+    assert list(m.layer.cache.items()) == list(original.cache.items())
+    assert batch.heads(xy, group) == expected
+    assert list(m.layer.cache.items()) == list(original.cache.items())
+    return expected
+
+
+@native
+@pytest.mark.parametrize('root', [(-129, -128), (-1, -1), (0, 0), (127, 127), (256, -257)])
+@pytest.mark.parametrize('prior', [False, True])
+def test_motion_readers_seams_and_cache(root, prior, monkeypatch):
+    m = full_layer(root, prior)
+    rng = np.random.default_rng(10357)
+    # Include values exactly at the FP32 neighbours of both thresholds.
+    choices = np.array([0., .49999997, .5, .50000006, .65, .65000004, 1.], np.float32)
+    for tile_data in m.tiles.values():
+        tile_data['scores'][:] = rng.choice(choices, tile_data['scores'].shape)
+        tile_data['scored'] &= rng.random((128, 128)) > .13
+    for i in range(8):
+        m.low[root[0]+12, root[1]+i, 0] = .31
+    # Ingress and previous candidate groups can pre-populate a partial cache.
+    m.layer.check((*root, 0), 'R')
+    m.layer.check((*root, 8), 'S')
+    batch = backend.batch_for(m.layer)
+    assert batch.views is not None
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('eligible motion used the Python fallback')
+    monkeypatch.setattr(m.layer, '_check', unexpected)
+    for dx in (-8, -1, 0, 3, 5):
+        for dy in (-5, -1, 0, 2):
+            xy = root[0]+dx, root[1]+dy
+            for group in ((0, 8), (4, 12), tuple(range(16))):
+                compare_heads(m, xy, group, batch)
+
+
+@native
+@pytest.mark.parametrize('offset,obstacle', [(13, False), (-13, True)])
+def test_translation_support_failure_past_stop(offset, obstacle):
+    xy = (-1, -128)
+    m = full_layer(xy)
+    x, y = xy[0]+offset, xy[1]
+    t = m.tiles[x//128, y//128]
+    t['direct'][y % 128, x % 128] = False
+    t['veto'][y % 128, x % 128] = obstacle
+    compare_heads(m, xy, (0, 8))
+    h = 0 if offset > 0 else 8
+    assert m.layer.check((*xy, h), 'S')[0] == 'ok'
+    assert m.layer.check((*xy, h), 'F') == ('obstacle' if obstacle else 'unknown', (x, y), -1.)
+
+
+@native
+@pytest.mark.parametrize('missing', ['reader', 'centre', 'neither'])
+def test_unscored_direction_requires_both_prior_locations(missing):
+    xy = (-1, -128)
+    m = full_layer(xy, prior=True)
+    reader = xy[0]+12, xy[1]
+    m.tiles[0, -1]['scored'][0, 11] = False
+    if missing != 'neither':
+        m.prior = m.prior - {reader if missing == 'reader' else xy}
+    compare_heads(m, xy, tuple(range(16)))
+    assert m.layer.check((*xy, 0), 'F') == (('ok', None, 0.) if missing == 'neither'
+                                            else ('no_score', (*reader, 0), -1.))
+
+
+@native
+@pytest.mark.parametrize('kind', ['low_type', 'prior_type', 'float64', 'strided', 'risk', 'pending',
+                                   'override', 'custom_scores'])
+def test_nonstandard_motion_uses_python(kind, monkeypatch):
+    xy = (-1, -1)
+    m = full_layer(xy, dtype=np.float64 if kind == 'float64' else np.float32)
+    if kind == 'low_type':
+        from scout_navigation.low_refresh import Low
+        m.low = Low()
+    elif kind == 'prior_type':
+        m.prior = set()
+    elif kind == 'strided':
+        tile_data = m.tiles[-1, -1]
+        tile_data['scores'] = np.asfortranarray(tile_data['scores'])
+    elif kind == 'risk':
+        m.risk_keys.add((11, -1, 0, 50))
+    elif kind == 'pending':
+        m.pending.add((11, -1))
+        m.tiles[0, -1]['scored'][127, 11] = False
+    elif kind == 'override':
+        m.scores.get = m.scores.get
+    elif kind == 'custom_scores':
+        m.scores = {}
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('native motion would bypass the special reader')
+    monkeypatch.setattr(backend.ops, 'usable_heads', unexpected)
+    compare_heads(m, xy, tuple(range(16)))
+    if kind in ('risk', 'pending'):
+        assert m.layer.check((*xy, 0), 'F')[0] == ('direction_veto' if kind == 'risk'
+                                                    else 'unpaid_score')
+
+
+@native
+def test_motion_bad_arguments_rejected():
+    a = np.ones((192, 192), bool)
+    option = backend._motions((0, 8))[0]
+    code = option[1][0][1]
+    mask = np.ones((128, 128), bool)
+    scores = np.ones((128, 128, 8), np.float32)
+
+    def run(body, pair=(mask, scores)):
+        return backend.ops.usable_heads(a, a, -1, -1, (pair,)*9, {}, frozenset(), {},
+                                        (None,), ((0, (('F', body),)),))
+    assert run(code) == (0,)
+    for bad in (None, b'', bytes([0]), code[:-1], bytes([1, 32, 0, 65])+code[-6:],
+                code[:-3]+bytes([99, 32, 32]), code[:-4]+bytes([8, 50, 32, 32])):
+        with pytest.raises(ValueError):
+            run(bad)
+    for pair in ((mask[:-1], scores), (mask, scores.astype(np.float64)), (mask,), (mask, mask)):
+        with pytest.raises(ValueError):
+            run(code, pair)
+
+
+@native
+@pytest.mark.parametrize('vertical', [True, False])
+def test_group_flanked_runs_across_seams_and_keep_check_order(vertical):
+    from scout_navigation.roadmap import _passages
+
+    root = (-128, -128)
+    m = full_layer(root)
+    # Multiple disjoint runs, one crossing a negative tile boundary. Odd
+    # negative midpoint sums distinguish floor division from truncation.
+    def point(u, v):
+        return (v, u) if vertical else (u, v)
+
+    def block(u, v):
+        x, y = point(u, v)
+        tile_data = m.tiles[x//128, y//128]
+        tile_data['direct'][y % 128, x % 128] = False
+        tile_data['veto'][y % 128, x % 128] = True
+
+    for u in list(range(-148, -108)) + list(range(-78, -72)):
+        for v in (-138, -118):
+            block(u, v)
+    block(-75, -126)
+    block(-165, -128)
+    block(-92, -128)
+    old = None
+    for i in range(3):
+        if i == 2:
+            block(-129, -128)
+        m.layer = Layer(m)
+        reference = Layer(m)
+        expected = list(_passages(reference))
+        batch = backend.batch_for(m.layer, old)
+        actual = list(_passages(m.layer, batch=batch))
+        assert actual == expected
+        assert list(m.layer.cache.items()) == list(reference.cache.items())
+        if i < 2:
+            assert any(xy == point(-129, -128) for xy, _, _ in actual)
+            assert any(t.denied for t in batch.tiles.values())
+        old = batch.tiles
+
+
+@native
+def test_invalid_passage_input():
+    a = np.ones((192, 192), bool)
+    valid = ((0, 0), [(1, 4, 22)], a, {})
+    for entries in ((valid, valid), (((0, 0), [(0, -1, -2)], a, {}),),
+                    (((0, 0), [], a[:-1], {}),), (((0, 0), [None], a, {}),)):
+        with pytest.raises(ValueError):
+            backend.ops.passages(entries, False, 16, (0, 8), {}, lambda *_: ())
+
+
+@native
+@pytest.mark.parametrize('prior', [False, True])
+def test_complete_support_counts_with_veto_and_expiry(prior, monkeypatch):
+    from scout_navigation.engine import support_counts
+
+    m = full_layer((-128, 0), prior)
+    rng = np.random.default_rng(811)
+    for t in m.tiles.values():
+        valid = t['direct']
+        valid &= rng.random(valid.shape) < .45
+        t['hard'] |= ~valid & (rng.random(valid.shape) < .2)
+        t['veto'] |= t['hard'] | (~valid & (rng.random(valid.shape) < .1))
+    sweep = {(i, j) for i in range(-260, -5, 2) for j in range(-128, 130, 3)}
+    sweep |= {(-1, 2), (-128, -1), (-129, 0), (3**30, 0), (2**63-1, -2**63)}
+    m.expired = set(sorted(sweep)[::7])
+    assert backend.support_counts(m, sweep) is not None
+    for cells in [sweep, set(), {(-129, -1)}, {(-128, -1)}, {(0, 0)}]:
+        actual = support_counts(m, cells, 'swept_')
+        with monkeypatch.context() as patched:
+            patched.setattr(backend, 'ops', None)
+            expected = support_counts(m, cells, 'swept_')
+        assert actual == expected
+    assert backend.support_counts(m, {(np.int64(-129), -1)}) is None
+    assert backend.support_counts(m, {(2**80, -1)}) is None
+    assert backend.support_counts(m, list(sweep)) is None
+    m.hard = set(m.hard)
+    assert backend.support_counts(m, sweep) is None
+
+
+@native
+def test_invalid_support_buffers():
+    m = np.ones((128, 128), bool)
+    row = ((0, 0), m, m, m)
+    for entries in ((row, row), (((0, 0), m, m, m[:-1]),),
+                    (((0, 0), m, m.astype(np.uint8), m),), (1,)):
+        with pytest.raises(ValueError):
+            backend.ops.support_counts(entries, {(1, 0)}, frozenset(), set())
+
+
+@native
+def test_prepare_geometry_before_first_site():
+    from scout_navigation.motion import template
+
+    backend._encode.cache_clear()
+    backend._motions.cache_clear()
+    _spans.cache_clear()
+    template.cache_clear()
+    backend.prepare_geometry()
+    functions = (backend._encode, backend._motions, _spans, template)
+    misses = [f.cache_info().misses for f in functions]
+    assert misses == [3, 3, 80, 80]
+    backend.prepare_geometry()
+    mission = full_layer((0, 0))
+    assert not mission.layer.cache
+    batch = backend.batch_for(mission.layer)
+    for group in (tuple(range(16)), (0, 8), (4, 12)):
+        assert compare_heads(mission, (0, 0), group, batch) == group
+    assert [f.cache_info().misses for f in functions] == misses
+
+
+def test_prepare_geometry_does_nothing_without_extension(monkeypatch):
+    monkeypatch.setattr(backend, 'ops', None)
+    monkeypatch.setattr(backend, '_encode', lambda group: pytest.fail('unexpected native warmup'))
+    monkeypatch.setattr(backend, '_motions', lambda group: pytest.fail('unexpected native warmup'))
+    backend.prepare_geometry()
+
+
+@native
+@pytest.mark.parametrize('prior', [False, True])
+def test_replaced_support_reader_takes_python_path(prior, monkeypatch):
+    m = full_layer((-1, 0), prior)
+    assert backend.batch_for(m.layer) is not None
+    bits = m.layer.bits
+    monkeypatch.setattr(bits, 'missing', lambda x, y: bits.window)
+    assert backend.batch_for(m.layer) is None
+    assert not m.layer.ok(m.root)
+    m.layer.bits = storage.SupportBits(m.tiles, 'veto')
+    assert backend.batch_for(m.layer) is None
+    m.layer.bits = SimpleNamespace(missing=lambda x, y: 0)
+    assert backend.batch_for(m.layer) is None

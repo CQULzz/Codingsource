@@ -4,7 +4,7 @@ from inspect import signature
 from functools import lru_cache
 from time import perf_counter
 
-from . import lattice as T
+from . import grid_backend, lattice as T
 from .motion import advance, angle, centre, direct, geometry, name, template
 from .motion import measured_sweep
 from .storage import record_footprint, update_undriven
@@ -13,12 +13,17 @@ from .refine import RepairRoadmap
 from .terrain import Mission, world
 
 
+@lru_cache(maxsize=256, typed=True)
+def _nearest_heading(yaw):
+    # Exact yaw argument. Never round a continuous pose onto a lattice heading.
+    return min(range(16), key=lambda h: abs(angle(yaw - T.TH[h])))
+
+
 def quantize(p):
     """An address for the graph only. It cannot stand in for a motion."""
     if len(p) != 3 or not all(isfinite(z) for z in p):
         raise ValueError("finite x, y, yaw required")
-    return (round(p[0] / T.S), round(p[1] / T.S),
-            min(range(16), key=lambda h: abs(angle(p[2] - T.TH[h]))))
+    return round(p[0] / T.S), round(p[1] / T.S), _nearest_heading(p[2])
 
 
 def check_motion(layer, p, action):
@@ -182,13 +187,17 @@ def swept_cells(points, word, readers=None):
 
 
 def support_counts(m, cells, prefix):
-    direct = sum(q in m.direct for q in cells)
-    prior = {q for q in cells if q in m.prior and q not in m.direct and q not in m.veto}
-    return {prefix+"support_cells": len(cells), prefix+"prior_cells": len(prior),
-            prefix+"prior_only_m2": round(len(prior)*T.S**2, 5),
-            prefix+"measured_cells": direct, prefix+"unsupported_cells": len(cells)-direct-len(prior),
-            prefix+"hard_cells": sum(q in m.hard for q in cells),
-            prefix+"expired_prior_cells": len(prior & m.expired)}
+    counts = grid_backend.support_counts(m, cells)
+    if counts is None:
+        direct = sum(q in m.direct for q in cells)
+        prior = {q for q in cells if q in m.prior and q not in m.direct and q not in m.veto}
+        assumed, hard, aged = len(prior), sum(q in m.hard for q in cells), len(prior & m.expired)
+    else:
+        direct, assumed, hard, aged = counts
+    return {prefix+"support_cells": len(cells), prefix+"prior_cells": assumed,
+            prefix+"prior_only_m2": round(assumed*T.S**2, 5),
+            prefix+"measured_cells": direct, prefix+"unsupported_cells": len(cells)-direct-assumed,
+            prefix+"hard_cells": hard, prefix+"expired_prior_cells": aged}
 
 
 def render_route(bridge, plan):

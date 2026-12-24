@@ -114,13 +114,12 @@ def _passages(layer, ports=None, batch=None):
         axial = (4, 12) if vertical else (0, 8)
         groups = defaultdict(list)
         if batch is not None and 1 <= width < 2*radius <= 32:
-            for u, a, b in batch.flanked(not vertical, width, 2*radius):
+            yield from batch.passages(vertical, width, radius, axial)
+            continue
+        for u, a, b in layer.passage_runs(not vertical, width, 2*radius):
+            if (width <= b-a+1 < 2*radius and point(u, a-1) in layer.m.veto
+                    and point(u, b+1) in layer.m.veto):
                 groups[(a, b)].append(u)
-        else:
-            for u, a, b in layer.passage_runs(not vertical, width, 2*radius):
-                if (width <= b-a+1 < 2*radius and point(u, a-1) in layer.m.veto
-                        and point(u, b+1) in layer.m.veto):
-                    groups[(a, b)].append(u)
         for (a, b), coords in sorted(groups.items()):
             # One midpoint per contiguous throat, plus the two pivot zones.
             for lo, hi in _contiguous(coords):

@@ -1,6 +1,6 @@
 # Scout ROS 2 项目交接手册
 
-2026-12-24 更新 · 适用于分支 `codex/scout-ros2-20261223` · [12 月 23 日原始验收代码 bd88929](https://github.com/CQULzz/Codingsource/commit/bd889291353dceea6f6f74265977409d8e0799e2)
+2026-12-25 更新 · 适用于分支 `codex/scout-ros2-20261223` · [12 月 23 日原始验收代码 bd88929](https://github.com/CQULzz/Codingsource/commit/bd889291353dceea6f6f74265977409d8e0799e2)
 
 **接手第一件事是复现 22 帧回放，再用 Indoor 验证定点导航和返航。** 三项均在配好依赖的 Jetson Orin 上从干净克隆跑过。适用范围为录制数据和仿真。仓库没有实车底盘驱动，回放不发车控命令。此页记录发布版，根目录 README 下半部分为更早的研究原型说明。
 
@@ -48,7 +48,7 @@ git log -1 --oneline
 ./scout check exploration scene:=indoor policy:=pair_path_ticks return_after_s:=3 weights:="$HT"
 ```
 
-完整构建应显示五包完成。要复测本轮导航提速，请先准备 `g++` 和匹配 Python 的开发头文件（系统 Python 可用 `python3-dev`），检查启动日志中的 `grid_backend=native` 和 `compute_profile` 为 `optimized`。默认 `SCOUT_GRID_BACKEND=auto`，未编译扩展时回退至 Python。设为 `native` 可要求必须加载扩展，设为 `python` 可禁用扩展。感知用 `SCOUT_PERCEPTION_PROFILE=reference` 切换参考实现。Garage 额外执行 `./scout build garage` 和 `./scout check garage grade:=turn weights:="$HT"`。预检不启动节点或推理，完整资产核验见[感知部署说明](scout_ws/src/scout_perception/README.md)。
+完整构建应显示五包完成。要复测本轮导航提速，请先准备 `g++` 和匹配 Python 的开发头文件（系统 Python 可用 `python3-dev`），检查启动日志中的 `grid_backend=native` 和 `compute_profile` 为 `optimized`。默认 `SCOUT_GRID_BACKEND=auto`，扩展缺失或仍为缺少新接口的旧版时回退至 Python。要复现性能数据，请在本版源码下重新执行 `./scout build` 并设 `SCOUT_GRID_BACKEND=native`。设为 `python` 可禁用扩展。感知用 `SCOUT_PERCEPTION_PROFILE=reference` 切换参考实现。Garage 额外执行 `./scout build garage` 和 `./scout check garage grade:=turn weights:="$HT"`。预检不启动节点或推理，完整资产核验见[感知部署说明](scout_ws/src/scout_perception/README.md)。
 
 `./scout` 只在自身进程中加载 ROS。要在当前终端运行下列独立文件检查，需显式加载 Humble 和本次安装。按任务选择最后两行中的一行。十月检查默认读取并校验整个数据库，可能需要较长时间。
 
@@ -139,6 +139,25 @@ PY
 ```
 
 ## 5. 原机验收基线
+
+### 12 月 25 日导航优化与完整返航
+
+对照 [145305e](https://github.com/CQULzz/Codingsource/commit/145305e6918d717556d843e1160a9efac747b82a)，在同一台 Jetson AGX Orin 上逐次运行，关闭 RViz。保留 HT8 原模型、FP32、4 cm、八方向评分和全部运动检查。两版使用各自的原生扩展。前三帧计入一致性检查，频率从第 4 个样本起按墙钟间隔计算。
+
+| 实测位置 | 上一版 | 本版 | 核验 |
+|---|---:|---:|---|
+| 十月实录，默认串行回执 | 4.07 Hz | **4.34 Hz** | 358 帧均匹配，处理至回执中位 235.94 → 221.86 ms |
+| 十月实录，可选预取回执 | 6.60、6.51 Hz | **6.74、6.73 Hz** | 各 358 帧，运行到文件末尾 |
+| Indoor，3 秒切返航 | 3.19 Hz | **3.30 Hz** | 62 个授权区间，2.32 m 后回到初姿 |
+| Indoor，30 秒切返航 | 2.44 Hz | **2.80 Hz** | 去程 3.00 Hz、返程 2.67 Hz，745 个授权区间，22.69 m 后回到初姿 |
+
+**实车尚未测试，仿真未达到稳定 10 Hz。** 长程每步平均 357.72 ms，P95 为 454.49 ms。感知计算平均 109.34 ms。导航地图与规划平均合计 115.73 → 79.23 ms，导航日志至下次实体回读约 90.05 ms。预取只适用于连续录制回放。十月实录仅 3 帧得到核准路径，拒绝和搜索耗尽也计入回执频率。
+
+升级时重新构建扩展，确认日志 `grid_backend=native`。`geometry_setup_ms` 是处理回调前生成静态模板的时间，本次串行启动约 500 ms。出现旧扩展缺接口时，`auto` 会切到 Python，`native` 会提示重建。详见[模块占比、最慢区间、退出警告与复测命令](scout_ws/src/scout_navigation/PERFORMANCE.md)。
+
+**验收范围。** 五包构建和启动预检通过。另从待发布的源码导出独立四包回放版，十月前 22 帧回执和受检话题均与旧版匹配。固定输入导航共 504 帧通过地图、路径与消息比对，九月的 P95 略升。长程归档离线重建 745 帧，核对 9,685 个文件的清单与哈希。长程退出时出现一次 `rclpy` 订阅协程警告，发生在停稳并发出 SIGINT 后，五个进程正常退出。全部已执行间隔的回执完整。
+
+配齐外部历史档案与研究仓库历史后，合并回归 560 项通过。另用强制 Python 后端通过 141 项导航检查，启用 C++ 未定义行为检查器通过 54 项网格测试。这些测试有重叠。缺扩展时另核对 12 帧自动回退的结果与消息。单独克隆 GitHub 不含外部档案和权重，先按第 2 至 4 节准备资源并验收。
 
 ### 12 月 24 日性能版复测
 

@@ -17,6 +17,12 @@ if mode != "python":
     except ModuleNotFoundError as exc:
         if mode == "native" or exc.name != __package__ + "._grid_ops":
             raise
+    if ops is not None and not all(hasattr(ops, name) for name in
+                                   ('rank_tile', 'flanked', 'stop_checks', 'merge_low',
+                                    'usable_heads', 'passages', 'support_counts')):
+        if mode == "native":
+            raise ImportError("outdated Scout grid extension, rebuild scout_navigation")
+        ops = None
 
 
 # Copy these padded map values once per refresh. The 32-cell border is
@@ -41,6 +47,61 @@ def _encode(group):
     return bytes(data)
 
 
+@lru_cache(maxsize=3)
+def _motions(group):
+    """Encode immutable geometry only, in Layer._check and Layer.gates order."""
+    from .terrain import _spans, template
+    from .lattice import OFF
+
+    def motion(h, c):
+        spans, readers = _spans(h, c), template(h, c)[1]
+        if not spans or not readers:
+            raise ValueError('motion must include support and direction checks')
+        data = bytearray([len(spans)])
+        for j, a, b in spans:
+            if max(abs(j), abs(a), abs(b)) > _HALO:
+                raise ValueError('motion exceeds padded tile')
+            data.extend((j+_HALO, a+_HALO, b+_HALO))
+        for dx, dy, k, z in readers:
+            ox, oy = OFF[k]
+            if max(abs(dx), abs(dy), abs(ox), abs(oy)) > _HALO:
+                raise ValueError('direction reader exceeds padded tile')
+            data.extend((dx+_HALO, dy+_HALO, k, z, ox+_HALO, oy+_HALO))
+        return bytes(data)
+
+    moves = 'FR+-' if group == _HEADINGS else 'FR'
+    return tuple((h, tuple((c, motion(h, c)) for c in moves)) for h in group)
+
+
+def prepare_geometry():
+    """Build only static footprint spans and gate offsets before handling scans."""
+    if ops is not None:
+        for group in (_HEADINGS, (0, 8), (4, 12)):
+            _encode(group)
+            _motions(group)
+
+
+def _score_views(m):
+    """Current shallow views only. Unusual layers keep their Python readers."""
+    scores = getattr(m, 'scores', None)
+    if (type(scores) is not storage.Values or scores.tiles is not m.tiles
+            or scores.field != 'scored' or 'get' in vars(scores)
+            or type(getattr(m, 'low', None)) is not dict or type(m.prior) is not frozenset
+            or type(getattr(m, 'risk_keys', None)) is not set
+            or type(getattr(m, 'pending', None)) is not set):
+        return None
+    views = {}
+    for address, tile in m.tiles.items():
+        valid, values = tile.get('scored'), tile.get('scores')
+        if (type(valid) is not np.ndarray or valid.shape != (128, 128)
+                or valid.dtype != np.bool_ or not valid.flags.c_contiguous
+                or type(values) is not np.ndarray or values.shape != (128, 128, 8)
+                or values.dtype != np.float32 or not values.flags.c_contiguous):
+            return None
+        views[address] = valid, values
+    return views
+
+
 def batch_for(layer, previous=None):
     """Accelerate only the default unmetered layer with native tile views."""
     if ops is None:
@@ -51,13 +112,39 @@ def batch_for(layer, previous=None):
             or any(name in vars(layer) for name in ('ok', 'check', '_check', 'gates'))):
         return None
     m = layer.m
+    bits = layer.bits
+    if (type(bits) is not storage.SupportBits or bits.tiles is not m.tiles
+            or bits.field != ('support' if m.prior else 'direct') or 'missing' in vars(bits)):
+        return None
     for view, field in ((m.direct, 'direct'), (m.veto, 'veto'),
                         (layer.support, 'support' if m.prior else 'direct')):
         if type(view) is not storage.Cells or view.tiles is not m.tiles or view.field != field:
             return None
-    if any(max(abs(i), abs(j)) >= 2**32 for i, j in m.tiles):
+    if (type(m.tiles) is not dict or any(type(tile) is not dict for tile in m.tiles.values())
+            or any(max(abs(i), abs(j)) >= 2**32 for i, j in m.tiles)):
         return None
     return _Checks(layer, previous or {})
+
+
+def support_counts(m, cells):
+    """Match the scalar set calculation only on the ordinary current map."""
+    if (ops is None or storage.SIZE != 128 or type(cells) is not set
+            or type(m.prior) is not frozenset or type(m.expired) is not set):
+        return None
+    for field in ('direct', 'hard', 'veto'):
+        view = getattr(m, field)
+        if type(view) is not storage.Cells or view.tiles is not m.tiles or view.field != field:
+            return None
+    entries = []
+    for address, tile in m.tiles.items():
+        if any(type(v) is not int or abs(v) >= 2**32 for v in address):
+            return None
+        planes = tile['direct'], tile['hard'], tile['veto']
+        if any(type(a) is not np.ndarray or a.dtype != np.bool_ or not a.flags.c_contiguous
+               or a.shape != (128, 128) for a in planes):
+            return None
+        entries.append((address, *planes))
+    return ops.support_counts(tuple(entries), cells, m.prior, m.expired)
 
 
 class _Tile:
@@ -97,6 +184,8 @@ class _Checks:
         self.layer = layer
         self.planes = {}
         self.tiles = {}
+        self.views = _score_views(layer.m)
+        self.neighbors = {}
         for address, tile in layer.m.tiles.items():
             if not tile['direct'].any():
                 continue
@@ -124,14 +213,16 @@ class _Checks:
             tile.ranked = ops.rank_tile(direct[16:-16, 16:-16].copy(), *address)
         return tile.ranked
 
-    def flanked(self, transpose, lo, hi):
+    def passages(self, vertical, width, radius, group):
         self.layer.current()
-        key = transpose, lo, hi
+        key = not vertical, width, 2*radius
+        entries = []
         for address, tile in self.tiles.items():
+            direct, veto, _ = self.planes[address]
             if key not in tile.runs:
-                direct, veto, _ = self.planes[address]
                 tile.runs[key] = ops.flanked(direct, veto, *address, *key)
-            yield from tile.runs[key]
+            entries.append((address, tile.runs[key], direct, tile.denied))
+        return ops.passages(tuple(entries), vertical, radius, group, self.layer.cache, self.heads)
 
     def heads(self, xy, group=_HEADINGS):
         layer = self.layer
@@ -151,6 +242,14 @@ class _Checks:
             tile.denied[key] = unavailable
             layer.cache.update(unavailable)
             return ()
+        m = layer.m
+        if self.views is not None and not m.risk_keys and not m.pending:
+            if address not in self.neighbors:
+                i, j = address
+                self.neighbors[address] = tuple(self.views.get((i+dx, j+dy))
+                                                for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+            return ops.usable_heads(support, veto, x, y, self.neighbors[address],
+                                    m.low, m.prior, layer.cache, failures, _motions(group))
         moves = 'FR+-' if group == _HEADINGS else 'FR'
         heads = []
         for h, failure in zip(group, failures):
